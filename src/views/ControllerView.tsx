@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   Crosshair,
   Crown,
+  Delete,
+  Edit3,
   Flame,
+  Gamepad2,
   LogOut,
   MapPin,
   Monitor,
+  Pause,
   Play,
+  RefreshCw,
   Rocket,
   RotateCcw,
   Sparkles,
@@ -56,14 +62,21 @@ export function ControllerView({
 }: ControllerViewProps) {
   const [roomCodeInput, setRoomCodeInput] = useState(initialRoomCode);
   const [nameInput, setNameInput] = useState(() => localStorage.getItem('playcast_name') || (embedded ? 'Player 1' : ''));
-  const [selectedAvatar, setSelectedAvatar] = useState<AvatarId>('bolt');
+  const [selectedAvatar, setSelectedAvatar] = useState<AvatarId>(
+    () => AVATAR_IDS[Math.floor(Math.random() * AVATAR_IDS.length)]
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [autoJoining, setAutoJoining] = useState(() => !embedded && initialRoomCode.length >= 4);
+  const [showPauseMenu, setShowPauseMenu] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [draftName, setDraftName] = useState('');
 
   const [player, setPlayer] = useState<Player | null>(null);
   const [room, setRoom] = useState<RoomPublicState | null>(null);
   const [hud, setHud] = useState<ControllerHudUpdate | null>(null);
   const [kicked, setKicked] = useState(false);
   const [hostLost, setHostLost] = useState(false);
+  const autoJoinAttemptedRef = useRef(false);
 
   // Analog stick visual state
   const [stickKnob, setStickKnob] = useState({ x: 0, y: 0 });
@@ -97,6 +110,7 @@ export function ControllerView({
       switch (msg.type) {
         case 'controller:joined': {
           setErrorMsg(null);
+          setAutoJoining(false);
           setKicked(false);
           setHostLost(false);
           setPlayer(msg.player);
@@ -131,11 +145,14 @@ export function ControllerView({
           break;
         }
         case 'controller:error': {
+          setAutoJoining(false);
           setErrorMsg(msg.message);
           triggerHaptic([60, 40, 60]);
           break;
         }
         case 'controller:kicked': {
+          setAutoJoining(false);
+          setShowPauseMenu(false);
           setKicked(true);
           setPlayer(null);
           setRoom(null);
@@ -156,10 +173,25 @@ export function ControllerView({
 
   useEffect(() => {
     if (status === 'connected' && !playerRef.current) {
-      const savedRoom = initialRoomCode || sessionStorage.getItem(`${storagePrefix}joined_room`);
+      const savedRoom = sessionStorage.getItem(`${storagePrefix}joined_room`);
       const savedPlayerId = sessionStorage.getItem(`${storagePrefix}player_id`);
       const savedName = localStorage.getItem('playcast_name');
-      if (savedRoom && savedPlayerId && savedName) {
+
+      // Reconnect saved session or auto-join directly on QR scan (?room=XXXX)
+      if (!embedded && initialRoomCode.length >= 4 && !autoJoinAttemptedRef.current) {
+        autoJoinAttemptedRef.current = true;
+        const canReuseId = savedRoom === initialRoomCode ? savedPlayerId || undefined : undefined;
+        const joinName = savedName || `Player`;
+        setAutoJoining(true);
+        send({
+          type: 'controller:join',
+          roomCode: initialRoomCode,
+          name: joinName,
+          avatar: selectedAvatar,
+          playerId: canReuseId,
+        });
+      } else if (savedRoom && savedPlayerId && savedName && !autoJoinAttemptedRef.current) {
+        autoJoinAttemptedRef.current = true;
         send({
           type: 'controller:join',
           roomCode: savedRoom,
@@ -168,7 +200,7 @@ export function ControllerView({
         });
       }
     }
-  }, [status, initialRoomCode, send, storagePrefix]);
+  }, [status, initialRoomCode, embedded, selectedAvatar, send, storagePrefix]);
 
   const emitSteerState = useCallback(() => {
     const s = steerStateRef.current;
@@ -275,50 +307,156 @@ export function ControllerView({
   const containerHeightClass = embedded ? 'h-full' : 'min-h-screen';
   const liveHeightClass = embedded ? 'h-full' : 'h-[100dvh]';
 
-  // JOIN SCREEN
+  // JOIN / QR AUTO-JOIN SCREEN (AirConsole Mobile Pad Style)
   if (!player || !room) {
+    if (autoJoining && !errorMsg) {
+      return (
+        <div className={`${containerHeightClass} bg-gradient-to-b from-[#131823] to-[#0B0E14] text-white flex flex-col items-center justify-center p-6 text-center gap-6`}>
+          <div className="w-20 h-20 rounded-3xl bg-[#FF5A36]/20 border-2 border-[#FF5A36] flex items-center justify-center animate-pulse shadow-2xl shadow-[#FF5A36]/20">
+            <Gamepad2 size={40} className="text-[#FF5A36]" />
+          </div>
+          <div className="space-y-2 max-w-xs">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight">
+              Connecting Controller...
+            </h1>
+            <p className="text-sm text-slate-300">
+              Pairing with Big Screen Room{' '}
+              <span className="font-mono font-bold text-[#FF5A36] tracking-widest">
+                {roomCodeInput || initialRoomCode}
+              </span>
+            </p>
+            <p className="text-xs text-slate-500">
+              Keep the Big Screen open on your TV or laptop
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAutoJoining(false)}
+            className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-slate-200 cursor-pointer"
+          >
+            Enter Room Code Manually
+          </button>
+        </div>
+      );
+    }
+
+    const pinChars = roomCodeInput.padEnd(4, ' ').slice(0, 4).split('');
+
     return (
-      <div className={`${containerHeightClass} bg-[#0E1117] text-[#F0F4F8] flex flex-col`}>
+      <div className={`${containerHeightClass} bg-[#0B0E14] text-[#F0F4F8] flex flex-col`}>
         {!embedded && (
-          <header className="border-b border-white/10 px-5 h-14 flex items-center justify-between">
-            <span className="font-display text-lg font-bold text-white">PlayCast Pad</span>
+          <header className="border-b border-white/10 bg-[#131822] px-4 h-14 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-[#FF5A36] flex items-center justify-center text-white shadow-md">
+                <Gamepad2 size={18} />
+              </div>
+              <span className="font-display text-base font-extrabold tracking-tight text-white">
+                PlayCast Pad
+              </span>
+            </div>
             <button
               type="button"
               onClick={onSwitchToBigScreen}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white px-3 py-1.5 rounded-lg bg-[#161B22] border border-white/10 cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200 hover:text-white px-3 py-1.5 rounded-xl bg-[#1D2432] border border-white/10 cursor-pointer"
             >
               <Monitor size={14} />
-              <span>Big Screen Mode</span>
+              <span>Big Screen</span>
             </button>
           </header>
         )}
 
         <main className="flex-1 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-md bg-[#161B22] border border-white/10 rounded-2xl p-5 space-y-5">
-            <div className="space-y-1">
-              <h1 className="font-display text-xl font-bold text-white">Join Big Screen</h1>
+          <div className="w-full max-w-md bg-[#141A24] border border-white/10 rounded-3xl p-5 space-y-4 shadow-2xl">
+            <div className="text-center space-y-1">
+              <h1 className="font-display text-xl font-extrabold text-white">
+                Enter Big Screen Code
+              </h1>
               <p className="text-xs text-slate-400">
-                Enter the 4-digit room code shown on your TV or laptop.
+                Type the 4-digit code shown on your TV or laptop
               </p>
             </div>
 
             {kicked && (
-              <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-400/30 text-xs text-amber-200">
-                Disconnected from previous room. Rejoin with a room code.
+              <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-400/30 text-xs text-amber-200 text-center">
+                Disconnected from previous room. Enter room code to rejoin.
               </div>
             )}
 
             {errorMsg && (
-              <div className="p-3 rounded-xl bg-red-500/15 border border-red-400/35 text-xs text-red-200">
+              <div className="p-3 rounded-xl bg-red-500/15 border border-red-400/35 text-xs text-red-200 text-center">
                 {errorMsg}
               </div>
             )}
 
             <form onSubmit={handleJoinSubmit} className="space-y-4">
-              <div className="space-y-1">
-                <label htmlFor={`room-code-${embedded ? 'sim' : 'full'}`} className="block text-xs font-medium text-slate-300">
-                  Room Code
-                </label>
+              {/* AirConsole-style 4-digit PIN display */}
+              <div className="grid grid-cols-4 gap-2.5 max-w-[260px] mx-auto">
+                {pinChars.map((ch, idx) => (
+                  <div
+                    key={idx}
+                    className={`h-14 rounded-2xl border-2 flex items-center justify-center font-mono text-2xl font-black tabular-nums transition-colors ${
+                      ch.trim()
+                        ? 'bg-[#FF5A36]/15 border-[#FF5A36] text-white'
+                        : 'bg-[#0B0E14] border-white/15 text-slate-600'
+                    }`}
+                  >
+                    {ch.trim() || '•'}
+                  </div>
+                ))}
+              </div>
+
+              {/* Quick numeric keypad when not embedded */}
+              {!embedded ? (
+                <div className="grid grid-cols-3 gap-2 max-w-[260px] mx-auto touch-gamepad">
+                  {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+                    <button
+                      key={digit}
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        triggerHaptic(12);
+                        setRoomCodeInput((prev) => (prev.length < 5 ? prev + digit : prev));
+                      }}
+                      className="h-12 rounded-xl bg-[#1D2432] active:bg-[#FF5A36] border border-white/10 font-mono text-xl font-bold text-white transition-colors cursor-pointer"
+                    >
+                      {digit}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      setRoomCodeInput('');
+                    }}
+                    className="h-12 rounded-xl bg-[#131822] border border-white/10 text-xs font-bold text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    CLEAR
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      triggerHaptic(12);
+                      setRoomCodeInput((prev) => (prev.length < 5 ? prev + '0' : prev));
+                    }}
+                    className="h-12 rounded-xl bg-[#1D2432] active:bg-[#FF5A36] border border-white/10 font-mono text-xl font-bold text-white transition-colors cursor-pointer"
+                  >
+                    0
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      triggerHaptic(10);
+                      setRoomCodeInput((prev) => prev.slice(0, -1));
+                    }}
+                    className="h-12 rounded-xl bg-[#131822] border border-white/10 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
+                    aria-label="Backspace"
+                  >
+                    <Delete size={18} />
+                  </button>
+                </div>
+              ) : (
                 <input
                   id={`room-code-${embedded ? 'sim' : 'full'}`}
                   type="text"
@@ -329,57 +467,27 @@ export function ControllerView({
                   placeholder="4829"
                   className="w-full h-12 px-4 rounded-xl bg-[#0E1117] border border-white/15 focus:border-[#FF5A36] focus:outline-none font-mono text-2xl font-bold tracking-[0.22em] text-center text-white tabular-nums"
                 />
-              </div>
+              )}
 
-              <div className="space-y-1">
-                <label htmlFor={`player-name-${embedded ? 'sim' : 'full'}`} className="block text-xs font-medium text-slate-300">
-                  Your Nickname
-                </label>
+              <div className="grid grid-cols-1 gap-2">
                 <input
                   id={`player-name-${embedded ? 'sim' : 'full'}`}
                   type="text"
                   maxLength={14}
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="Alex"
-                  className="w-full h-11 px-3.5 rounded-xl bg-[#0E1117] border border-white/15 focus:border-[#FF5A36] focus:outline-none text-sm font-medium text-white"
+                  placeholder="Nickname (e.g. Alex)"
+                  className="w-full h-11 px-3.5 rounded-xl bg-[#0B0E14] border border-white/15 focus:border-[#FF5A36] focus:outline-none text-sm font-medium text-white text-center"
                 />
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-slate-300">Badge Icon</span>
-                <div className="grid grid-cols-4 gap-2">
-                  {AVATAR_IDS.map((av) => {
-                    const active = selectedAvatar === av;
-                    return (
-                      <button
-                        key={av}
-                        type="button"
-                        onClick={() => setSelectedAvatar(av)}
-                        className={`h-10 rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#FF5A36]/20 border-[#FF5A36]'
-                            : 'bg-[#0E1117] border-white/10 hover:border-white/25'
-                        }`}
-                        aria-label={`Select ${av} icon`}
-                      >
-                        <PlayerAvatar
-                          avatar={av}
-                          color={active ? '#FF5A36' : '#94A3B8'}
-                          size={18}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
 
               <button
                 type="submit"
-                disabled={status !== 'connected'}
-                className="w-full h-12 rounded-xl bg-[#FF5A36] hover:bg-[#FF6E4E] disabled:opacity-50 text-white font-semibold text-sm transition-transform active:scale-[0.98] cursor-pointer"
+                disabled={status !== 'connected' || roomCodeInput.trim().length < 4}
+                className="w-full h-13 rounded-2xl bg-gradient-to-r from-[#FF5A36] to-[#FF7A36] hover:brightness-110 disabled:opacity-45 text-white font-display font-extrabold text-base shadow-lg shadow-[#FF5A36]/25 transition-transform active:scale-[0.98] cursor-pointer inline-flex items-center justify-center gap-2"
               >
-                {status === 'connected' ? 'Connect Controller' : 'Connecting...'}
+                <Gamepad2 size={20} />
+                <span>{status === 'connected' ? 'CONNECT CONTROLLER' : 'CONNECTING...'}</span>
               </button>
             </form>
           </div>
@@ -423,36 +531,118 @@ export function ControllerView({
       ? { buttonId: 'JUMP' as const, label: 'JUMP', charging: 'WAIT', Icon: Rocket }
       : { buttonId: 'BOOST' as const, label: 'DASH', charging: 'WAIT', Icon: Zap };
 
+  const activeGameIdx = GAME_CATALOG.findIndex((g) => g.id === room.activeGame);
+  const stepGame = (delta: number) => {
+    const nextIdx = (activeGameIdx + delta + GAME_CATALOG.length) % GAME_CATALOG.length;
+    triggerHaptic(20);
+    send({ type: 'controller:leader_action', action: 'select_game', gameId: GAME_CATALOG[nextIdx].id });
+  };
+
   return (
-    <div className={`${liveHeightClass} bg-[#0E1117] text-[#F0F4F8] flex flex-col overflow-hidden`}>
-      <header className="h-12 shrink-0 px-4 border-b border-white/10 bg-[#161B22] flex items-center justify-between gap-3">
+    <div
+      className={`${liveHeightClass} bg-[#0B0E14] text-[#F0F4F8] flex flex-col overflow-hidden relative`}
+      style={{ borderTop: `4px solid ${player.color}` }}
+    >
+      {/* AirConsole Signature Header Bar with || Menu, Player Color Badge & Room Code */}
+      <header className="h-12 shrink-0 px-3 border-b border-white/10 bg-[#141923] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(15);
+              setShowPauseMenu(true);
+            }}
+            className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white shrink-0 cursor-pointer"
+            aria-label="Controller Menu"
+          >
+            <Pause size={14} fill="currentColor" />
+          </button>
+
           <div
             className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
-            style={{ backgroundColor: `${player.color}25`, border: `1px solid ${player.color}66` }}
+            style={{ backgroundColor: `${player.color}30`, border: `1.5px solid ${player.color}` }}
           >
             <PlayerAvatar avatar={player.avatar} color={player.color} size={14} />
           </div>
-          <span className="font-semibold text-xs sm:text-sm text-white truncate">{player.name}</span>
+
+          <span className="font-display font-bold text-xs sm:text-sm text-white truncate">
+            {player.name}
+          </span>
           {player.isLeader && (
             <Crown size={13} className="text-amber-400 shrink-0" aria-label="Party Leader" />
           )}
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <span className="font-mono text-xs text-slate-400 tabular-nums">
-            Room {room.roomCode}
-          </span>
-          <button
-            type="button"
-            onClick={handleLeaveRoom}
-            className="min-h-[32px] px-2.5 rounded-lg bg-[#0E1117] border border-white/10 text-xs text-slate-300 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+        <div className="flex items-center gap-2 shrink-0">
+          <span
+            className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold text-white tabular-nums"
+            style={{ backgroundColor: `${player.color}33`, border: `1px solid ${player.color}88` }}
           >
-            <LogOut size={12} />
-            <span>Leave</span>
-          </button>
+            #{room.roomCode}
+          </span>
         </div>
       </header>
+
+      {/* AirConsole || Pause / Leader Menu Modal */}
+      {showPauseMenu && (
+        <div className="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-5">
+          <div className="w-full max-w-xs bg-[#161C26] border border-white/15 rounded-3xl p-5 space-y-3 shadow-2xl">
+            <div className="text-center space-y-0.5">
+              <p className="font-display text-lg font-extrabold text-white">Controller Menu</p>
+              <p className="text-xs text-slate-400">
+                Room {room.roomCode} · {activeGameMeta.title}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowPauseMenu(false)}
+              className="w-full h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display font-extrabold text-sm cursor-pointer"
+            >
+              Resume Controller
+            </button>
+
+            {player.isLeader && room.phase !== 'LOBBY' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPauseMenu(false);
+                    send({ type: 'controller:leader_action', action: 'play_again' });
+                  }}
+                  className="w-full h-11 rounded-xl bg-[#1F2633] border border-white/15 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <RefreshCw size={15} />
+                  <span>Restart Match</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPauseMenu(false);
+                    send({ type: 'controller:leader_action', action: 'back_lobby' });
+                  }}
+                  className="w-full h-11 rounded-xl bg-[#1F2633] border border-white/15 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Gamepad2 size={15} />
+                  <span>Change Game (Lobby)</span>
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowPauseMenu(false);
+                handleLeaveRoom();
+              }}
+              className="w-full h-10 rounded-xl bg-red-500/20 border border-red-400/35 text-red-200 font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <LogOut size={14} />
+              <span>Leave Room</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {hostLost && (
         <div className="bg-amber-500/20 border-b border-amber-400/30 px-4 py-1.5 text-center text-xs text-amber-200">
@@ -460,22 +650,76 @@ export function ControllerView({
         </div>
       )}
 
-      {/* LOBBY CONTROLLER */}
+      {/* AIRCONSOLE LOBBY REMOTE CONTROLLER */}
       {room.phase === 'LOBBY' && (
-        <main className="flex-1 overflow-y-auto p-4 flex flex-col justify-between gap-4 max-w-lg w-full mx-auto">
-          <div className="space-y-4">
-            <div className="bg-[#161B22] border border-white/10 rounded-xl p-4 space-y-1">
-              <p className="text-[11px] font-medium text-slate-400">Selected on Big Screen</p>
-              <h1 className="font-display text-xl font-bold text-white">
-                {activeGameMeta.title}
-              </h1>
-              <p className="text-xs text-slate-400">
-                {activeGameMeta.controllerStyle} · {activeGameMeta.duration}
-              </p>
-            </div>
+        <main className="flex-1 overflow-y-auto p-3.5 flex flex-col justify-between gap-3 max-w-lg w-full mx-auto">
+          <div className="space-y-3">
+            {/* Player Profile Card (Colored Banner + Quick Rename + Colors & Avatars) */}
+            <div
+              className="rounded-2xl p-3.5 border border-white/15 space-y-3 shadow-lg"
+              style={{
+                background: `linear-gradient(135deg, ${player.color}38 0%, #161B24 75%)`,
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div
+                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-inner"
+                    style={{ backgroundColor: player.color }}
+                  >
+                    <PlayerAvatar avatar={player.avatar} color="#FFFFFF" size={20} />
+                  </div>
+                  {editingName ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const clean = draftName.trim().slice(0, 14);
+                        if (clean) {
+                          localStorage.setItem('playcast_name', clean);
+                          send({ type: 'controller:update_profile', name: clean });
+                        }
+                        setEditingName(false);
+                      }}
+                      className="flex items-center gap-1.5 flex-1 min-w-0"
+                    >
+                      <input
+                        type="text"
+                        maxLength={14}
+                        autoFocus
+                        value={draftName}
+                        onChange={(e) => setDraftName(e.target.value)}
+                        className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-black/50 border border-white/30 text-xs font-semibold text-white focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        className="w-8 h-8 rounded-lg bg-emerald-500 text-slate-950 flex items-center justify-center cursor-pointer"
+                        aria-label="Save name"
+                      >
+                        <Check size={14} />
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftName(player.name);
+                        setEditingName(true);
+                      }}
+                      className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer group"
+                    >
+                      <span className="font-display text-base font-extrabold text-white truncate">
+                        {player.name}
+                      </span>
+                      <Edit3 size={13} className="text-white/60 group-hover:text-white shrink-0" />
+                    </button>
+                  )}
+                </div>
 
-            <div className="space-y-1.5">
-              <span className="text-xs font-medium text-slate-400">Your Color</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-lg bg-black/35 text-white/90 shrink-0">
+                  {player.isLeader ? 'Party Leader' : 'Player'}
+                </span>
+              </div>
+
               <div className="grid grid-cols-8 gap-1.5">
                 {PLAYER_PALETTE.map((col) => (
                   <button
@@ -485,62 +729,132 @@ export function ControllerView({
                       triggerHaptic(15);
                       send({ type: 'controller:update_profile', color: col });
                     }}
-                    className={`h-8 rounded-lg border-2 transition-transform active:scale-95 cursor-pointer ${
-                      player.color === col ? 'border-white scale-105' : 'border-transparent opacity-80'
+                    className={`h-6 rounded-md border-2 transition-transform active:scale-95 cursor-pointer ${
+                      player.color === col ? 'border-white scale-105' : 'border-transparent opacity-75'
                     }`}
                     style={{ backgroundColor: col }}
                     aria-label={`Select color ${col}`}
                   />
                 ))}
               </div>
+
+              <div className="grid grid-cols-8 gap-1.5">
+                {AVATAR_IDS.map((av) => (
+                  <button
+                    key={av}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(12);
+                      send({ type: 'controller:update_profile', avatar: av });
+                    }}
+                    className={`h-7 rounded-lg flex items-center justify-center border cursor-pointer ${
+                      player.avatar === av
+                        ? 'bg-white/20 border-white'
+                        : 'bg-black/25 border-white/10 opacity-70'
+                    }`}
+                    aria-label={`Select avatar ${av}`}
+                  >
+                    <PlayerAvatar avatar={av} color="#FFFFFF" size={13} />
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {player.isLeader && (
-              <div className="space-y-2">
-                <span className="text-xs font-medium text-slate-400">
-                  Party Leader · Switch Game
-                </span>
-                <div className="grid grid-cols-1 gap-1.5">
-                  {GAME_CATALOG.map((g: { id: GameId; title: string; controllerStyle: string }) => {
+            {/* AirConsole Selected Game Remote (Prev / Start / Next for Leader) */}
+            {player.isLeader ? (
+              <div className="bg-[#141A24] border border-white/10 rounded-2xl p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    AirConsole Remote ({activeGameIdx + 1}/{GAME_CATALOG.length})
+                  </span>
+                  <span className="text-[11px] font-semibold text-[#FF5A36]">
+                    {activeGameMeta.genre}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => stepGame(-1)}
+                    className="w-12 h-16 rounded-2xl bg-[#1F2634] active:bg-[#FF5A36] border border-white/15 flex items-center justify-center text-white shrink-0 cursor-pointer"
+                    aria-label="Previous Game"
+                  >
+                    <ChevronLeft size={26} />
+                  </button>
+
+                  <div className="flex-1 min-w-0 bg-[#0B0E14] border border-white/10 rounded-2xl p-3 text-center">
+                    <p className="font-display text-base font-extrabold text-white truncate">
+                      {activeGameMeta.title}
+                    </p>
+                    <p className="text-[11px] text-slate-400 truncate">
+                      {activeGameMeta.controllerStyle} · {activeGameMeta.duration}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => stepGame(1)}
+                    className="w-12 h-16 rounded-2xl bg-[#1F2634] active:bg-[#FF5A36] border border-white/15 flex items-center justify-center text-white shrink-0 cursor-pointer"
+                    aria-label="Next Game"
+                  >
+                    <ChevronRight size={26} />
+                  </button>
+                </div>
+
+                {/* Quick horizontal/grid picker */}
+                <div className="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-0.5">
+                  {GAME_CATALOG.map((g: { id: GameId; title: string; genre: string }) => {
                     const active = g.id === room.activeGame;
                     return (
                       <button
                         key={g.id}
                         type="button"
                         onClick={() => {
-                          triggerHaptic(20);
+                          triggerHaptic(18);
                           send({ type: 'controller:leader_action', action: 'select_game', gameId: g.id });
                         }}
-                        className={`w-full px-3.5 py-2.5 rounded-xl border text-left flex items-center justify-between transition-colors cursor-pointer ${
+                        className={`px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#1F2630] border-[#FF5A36] text-white'
-                            : 'bg-[#161B22] border-white/10 text-slate-300'
+                            ? 'bg-[#FF5A36]/20 border-[#FF5A36] text-white'
+                            : 'bg-[#0B0E14] border-white/10 text-slate-300'
                         }`}
                       >
-                        <span className="font-display font-semibold text-xs sm:text-sm">{g.title}</span>
-                        <span className="text-[11px] text-slate-400">{g.controllerStyle}</span>
+                        <p className="font-display font-bold text-xs truncate">{g.title}</p>
+                        <p className="text-[10px] text-slate-400 truncate">{g.genre}</p>
                       </button>
                     );
                   })}
                 </div>
               </div>
+            ) : (
+              <div className="bg-[#161B24] border border-white/10 rounded-2xl p-4 text-center space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Selected on Big Screen
+                </p>
+                <h1 className="font-display text-xl font-extrabold text-white">
+                  {activeGameMeta.title}
+                </h1>
+                <p className="text-xs text-slate-400">
+                  {activeGameMeta.controllerStyle} · {activeGameMeta.duration}
+                </p>
+              </div>
             )}
           </div>
 
-          <div className="space-y-2.5 pt-1">
+          <div className="space-y-2 pt-1 shrink-0">
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(25);
                 send({ type: 'controller:ready', ready: !player.ready });
               }}
-              className={`w-full h-11 rounded-xl font-semibold text-sm border transition-all active:scale-[0.98] cursor-pointer ${
+              className={`w-full h-11 rounded-2xl font-display font-bold text-sm border-2 transition-all active:scale-[0.98] cursor-pointer ${
                 player.ready
-                  ? 'bg-[#10B981]/20 border-[#10B981] text-[#34D399]'
-                  : 'bg-[#161B22] border-white/15 text-white'
+                  ? 'bg-[#10B981]/25 border-[#10B981] text-[#34D399]'
+                  : 'bg-[#161B24] border-white/15 text-white'
               }`}
             >
-              {player.ready ? 'Ready for Match!' : 'Tap When Ready'}
+              {player.ready ? 'READY FOR MATCH!' : 'TAP WHEN READY'}
             </button>
 
             {player.isLeader && (
@@ -550,10 +864,10 @@ export function ControllerView({
                   triggerHaptic(40);
                   send({ type: 'controller:leader_action', action: 'start_game' });
                 }}
-                className="w-full h-12 rounded-xl bg-[#FF5A36] hover:bg-[#FF6E4E] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-transform active:scale-[0.98] cursor-pointer"
+                className="w-full h-13 rounded-2xl bg-gradient-to-r from-[#FF5A36] to-[#FF7B36] hover:brightness-110 text-white font-display font-extrabold text-base inline-flex items-center justify-center gap-2 shadow-lg shadow-[#FF5A36]/25 transition-transform active:scale-[0.98] cursor-pointer"
               >
-                <Play size={16} fill="currentColor" />
-                <span>Start {activeGameMeta.title}</span>
+                <Play size={18} fill="currentColor" />
+                <span>START {activeGameMeta.title.toUpperCase()}</span>
               </button>
             )}
           </div>
@@ -1651,18 +1965,9 @@ export function ControllerView({
         </main>
       )}
 
-      {/* CASTLE SIEGE PHYSICS CONTROLLER (Turn-Based Slingshot Aim matching Image 5) */}
+      {/* CASTLE SIEGE PHYSICS CONTROLLER (Turn-Based Slingshot Aim matching AirConsole Screenshot) */}
       {room.phase === 'PLAYING' && room.activeGame === 'castle-siege' && (
-        <main className="flex-1 touch-gamepad flex flex-col p-4 gap-3 max-w-lg w-full mx-auto">
-          <div className="bg-[#161B22] border border-white/10 rounded-xl px-4 py-2.5 text-center">
-            <p className="font-display text-sm sm:text-base font-extrabold text-white">
-              {hud?.promptTitle || 'Castle Siege Physics'}
-            </p>
-            <p className="text-xs text-slate-400">
-              {hud?.promptDetail || 'Drag slingshot back & release to fire!'}
-            </p>
-          </div>
-
+        <main className="flex-1 touch-gamepad flex flex-col p-3 gap-2.5 max-w-lg w-full mx-auto">
           <div
             ref={puttPadRef}
             onPointerDown={(e) => {
@@ -1709,22 +2014,59 @@ export function ControllerView({
               puttPointerIdRef.current = null;
               setPuttDrag(null);
             }}
-            className={`relative flex-1 rounded-3xl border-4 border-white/40 flex items-center justify-center touch-gamepad overflow-hidden ${
-              hud?.lockedOut ? 'opacity-55' : ''
+            className={`relative flex-1 rounded-3xl border-4 border-white/40 flex flex-col items-center justify-between p-4 touch-gamepad overflow-hidden ${
+              hud?.lockedOut ? 'opacity-65' : ''
             }`}
-            style={{ backgroundColor: `${player.color}CC` }}
+            style={{ backgroundColor: player.color }}
           >
-            <div className="w-36 h-36 rounded-full border-2 border-dashed border-amber-300 pointer-events-none" />
-            <div className="absolute w-12 h-12 rounded-full bg-amber-300 border-4 border-white shadow-xl pointer-events-none" />
-            {puttDrag && Math.hypot(puttDrag.dx, puttDrag.dy) > 10 && (
-              <div
-                className="absolute w-12 h-12 rounded-full border-4 border-white bg-slate-900/80 pointer-events-none"
-                style={{ transform: `translate3d(${puttDrag.dx}px, ${puttDrag.dy}px, 0)` }}
-              />
-            )}
-            <span className="absolute bottom-4 font-display text-xs font-bold text-white bg-black/45 px-3 py-1 rounded-lg pointer-events-none">
-              {hud?.lockedOut ? 'Waiting for opponent...' : 'Pull Back Slingshot & Release'}
-            </span>
+            <div className="text-center z-10 pointer-events-none">
+              <p className="font-display text-xl font-black uppercase tracking-wide text-white drop-shadow">
+                {hud?.lockedOut ? 'WATCH THE SCREEN' : `YOUR TURN ${player.name.toUpperCase()}`}
+              </p>
+              <p className="text-xs font-semibold text-white/85">
+                {hud?.promptDetail || 'Drag boulder back & release!'}
+              </p>
+            </div>
+
+            <div className="relative flex-1 w-full flex items-center justify-center pointer-events-none">
+              {/* AirConsole dotted golden trajectory line + boulder */}
+              <svg viewBox="0 0 240 160" className="w-60 h-40 opacity-90">
+                <line
+                  x1="35"
+                  y1="115"
+                  x2="205"
+                  y2="45"
+                  stroke="#FACC15"
+                  strokeWidth="4"
+                  strokeDasharray="7 7"
+                  strokeLinecap="round"
+                />
+                <circle cx="205" cy="45" r="14" fill="#FACC15" stroke="#FFFFFF" strokeWidth="3" />
+              </svg>
+              <div className="absolute w-14 h-14 rounded-full bg-amber-400 border-4 border-white shadow-xl" />
+              {puttDrag && Math.hypot(puttDrag.dx, puttDrag.dy) > 10 && (
+                <div
+                  className="absolute w-14 h-14 rounded-full border-4 border-white bg-amber-300 shadow-2xl"
+                  style={{ transform: `translate3d(${puttDrag.dx}px, ${puttDrag.dy}px, 0)` }}
+                />
+              )}
+            </div>
+
+            {/* Cartoon AirConsole Slingshot Hero Illustration */}
+            <svg viewBox="0 0 120 90" className="w-28 h-20 pointer-events-none">
+              <line x1="50" y1="68" x2="48" y2="88" stroke="#1E293B" strokeWidth="4" strokeLinecap="round" />
+              <line x1="70" y1="68" x2="72" y2="88" stroke="#1E293B" strokeWidth="4" strokeLinecap="round" />
+              <line x1="36" y1="48" x2="10" y2="30" stroke="#FDE047" strokeWidth="4" strokeLinecap="round" />
+              <line x1="84" y1="48" x2="110" y2="30" stroke="#FDE047" strokeWidth="4" strokeLinecap="round" />
+              <ellipse cx="60" cy="54" rx="24" ry="20" fill="#1E293B" />
+              <path d="M 38 50 A 22 18 0 0 1 82 50 Z" fill="#E2E8F0" opacity="0.22" />
+              <circle cx="60" cy="24" r="15" fill="#D97706" />
+              <circle cx="53" cy="22" r="6.5" fill="#FFFFFF" />
+              <circle cx="67" cy="22" r="6.5" fill="#FFFFFF" />
+              <circle cx="54" cy="22" r="2.5" fill="#0F172A" />
+              <circle cx="66" cy="22" r="2.5" fill="#0F172A" />
+              <path d="M 55 32 Q 60 36 65 32" stroke="#0F172A" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+            </svg>
           </div>
         </main>
       )}
