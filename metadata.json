@@ -1,0 +1,6 @@
+{
+  "name": "PlayCast",
+  "description": "Real-time couch party console where mobile phones act as wireless controllers for big-screen multiplayer arcade games.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
