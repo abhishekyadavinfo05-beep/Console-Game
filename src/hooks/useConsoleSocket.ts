@@ -16,13 +16,39 @@ export type TransportMode = 'ws' | 'http' | 'p2p';
 
 const BC_PREFIX = 'playcast-bc-';
 
+const ICE_SERVERS: RTCIceServer[] = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+];
+
+type RtcSignalMsg =
+  | { __rtc: 'offer'; sdp: RTCSessionDescriptionInit }
+  | { __rtc: 'answer'; sdp: RTCSessionDescriptionInit }
+  | { __rtc: 'ice'; candidate: RTCIceCandidateInit };
+
 type BcEnvelope =
   | { from: 'controller'; clientId: string; payload: ClientWsMessage | { type: 'controller:disconnect' } }
   | { from: 'host'; to?: string; payload: ServerWsMessage };
 
 interface RelayEnvelope {
   clientId: string;
-  payload: ClientWsMessage | { type: 'controller:disconnect' };
+  payload: ClientWsMessage | { type: 'controller:disconnect' } | RtcSignalMsg;
+}
+
+interface HostRtcPeer {
+  pc: RTCPeerConnection;
+  reliable: RTCDataChannel | null;
+  fast: RTCDataChannel | null;
+  pendingIce: RTCIceCandidateInit[];
+  remoteSet: boolean;
+}
+
+interface CtrlRtcPeer {
+  pc: RTCPeerConnection;
+  reliable: RTCDataChannel | null;
+  fast: RTCDataChannel | null;
+  pendingIce: RTCIceCandidateInit[];
+  remoteSet: boolean;
 }
 
 interface P2PHostRoom {
@@ -37,6 +63,7 @@ interface P2PHostRoom {
   playerByBcClient: Map<string, string>;
   relayByPlayer: Map<string, string>;
   playerByRelayClient: Map<string, string>;
+  rtcByClient: Map<string, HostRtcPeer>;
 }
 
 interface P2PControllerSession {
@@ -44,6 +71,7 @@ interface P2PControllerSession {
   roomCode: string;
   bc: BroadcastChannel | null;
   relay: MqttWsRelay | null;
+  rtc: CtrlRtcPeer | null;
   activeLink: 'bc' | 'relay' | null;
   joined: boolean;
   kicked: boolean;
@@ -68,6 +96,10 @@ function safeParseJson<T>(raw: unknown): T | null {
   } catch {
     return null;
   }
+}
+
+function isRtcSignal(val: unknown): val is RtcSignalMsg {
+  return Boolean(val && typeof val === 'object' && '__rtc' in (val as Record<string, unknown>));
 }
 
 function getRelayTopics(roomCode: string) {
@@ -121,6 +153,16 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
     if (host) {
       const bye: ServerWsMessage = { type: 'host:disconnected' };
       const topics = getRelayTopics(host.roomCode);
+      host.rtcByClient.forEach((peer) => {
+        try {
+          peer.reliable?.close();
+          peer.fast?.close();
+          peer.pc.close();
+        } catch {
+          // Ignore
+        }
+      });
+      host.rtcByClient.clear();
       try {
         host.relay?.publish(topics.state, bye);
         host.relay?.destroy();
@@ -143,6 +185,13 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
       if (ctrl.retryJoinTimer1) clearTimeout(ctrl.retryJoinTimer1);
       if (ctrl.retryJoinTimer2) clearTimeout(ctrl.retryJoinTimer2);
       const topics = getRelayTopics(ctrl.roomCode);
+      try {
+        ctrl.rtc?.reliable?.close();
+        ctrl.rtc?.fast?.close();
+        ctrl.rtc?.pc.close();
+      } catch {
+        // Ignore
+      }
       try {
         if (ctrl.activeLink === 'relay' && ctrl.relay?.isReady()) {
           ctrl.relay.publish(topics.toHost, {
@@ -169,7 +218,7 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
   }, []);
 
   // ===========================================================================
-  // Serverless Engine (BroadcastChannel for same-browser + WSS Relay for phones)
+  // Serverless Engine (BroadcastChannel + Direct WebRTC DataChannel + WSS Relay)
   // ===========================================================================
 
   const toP2PPublicState = (room: P2PHostRoom): RoomPublicState => ({
@@ -191,9 +240,20 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
       }
     }
     const relayClientId = room.relayByPlayer.get(playerId);
-    if (relayClientId && room.relay) {
-      const topics = getRelayTopics(room.roomCode);
-      room.relay.publish(topics.ctrl(relayClientId), msg);
+    if (relayClientId) {
+      const rtcPeer = room.rtcByClient.get(relayClientId);
+      if (rtcPeer?.reliable && rtcPeer.reliable.readyState === 'open') {
+        try {
+          rtcPeer.reliable.send(JSON.stringify(msg));
+          return;
+        } catch {
+          // Fall back to relay
+        }
+      }
+      if (room.relay) {
+        const topics = getRelayTopics(room.roomCode);
+        room.relay.publish(topics.ctrl(relayClientId), msg);
+      }
     }
   };
 
@@ -207,9 +267,25 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
         // Ignore
       }
     }
-    if (room.relay && room.relayByPlayer.size > 0) {
-      const topics = getRelayTopics(room.roomCode);
-      room.relay.publish(topics.state, payload);
+    if (room.relayByPlayer.size > 0) {
+      const encoded = JSON.stringify(payload);
+      let anyMissingRtc = false;
+      for (const clientId of room.relayByPlayer.values()) {
+        const dc = room.rtcByClient.get(clientId)?.reliable;
+        if (dc && dc.readyState === 'open') {
+          try {
+            dc.send(encoded);
+          } catch {
+            anyMissingRtc = true;
+          }
+        } else {
+          anyMissingRtc = true;
+        }
+      }
+      if (anyMissingRtc && room.relay) {
+        const topics = getRelayTopics(room.roomCode);
+        room.relay.publish(topics.state, encoded);
+      }
     }
   };
 
@@ -340,6 +416,74 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
     broadcastP2PRoomState(room);
   };
 
+  const startHostWebRtcForClient = (room: P2PHostRoom, clientId: string) => {
+    if (typeof RTCPeerConnection === 'undefined') return;
+
+    const existing = room.rtcByClient.get(clientId);
+    if (existing) {
+      try {
+        existing.reliable?.close();
+        existing.fast?.close();
+        existing.pc.close();
+      } catch {
+        // Ignore
+      }
+      room.rtcByClient.delete(clientId);
+    }
+
+    const topics = getRelayTopics(room.roomCode);
+    try {
+      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const reliable = pc.createDataChannel('ctrl', { ordered: true });
+      const fast = pc.createDataChannel('fast', { ordered: false, maxRetransmits: 0 });
+
+      const peerRec: HostRtcPeer = {
+        pc,
+        reliable,
+        fast,
+        pendingIce: [],
+        remoteSet: false,
+      };
+      room.rtcByClient.set(clientId, peerRec);
+
+      const handleDcMessage = (ev: MessageEvent) => {
+        if (unmountedRef.current || p2pHostRef.current !== room) return;
+        const msg = safeParseJson<ClientWsMessage>(ev.data);
+        if (!msg) return;
+        const pid = room.playerByRelayClient.get(clientId);
+        if (pid) handleP2PHostControllerMsg(room, pid, msg);
+      };
+
+      reliable.onmessage = handleDcMessage;
+      fast.onmessage = handleDcMessage;
+
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate && room.rtcByClient.get(clientId) === peerRec) {
+          room.relay?.publish(topics.ctrl(clientId), {
+            __rtc: 'ice',
+            candidate: ev.candidate.toJSON(),
+          } satisfies RtcSignalMsg);
+        }
+      };
+
+      void pc
+        .createOffer()
+        .then((offer) => pc.setLocalDescription(offer).then(() => offer))
+        .then((offer) => {
+          if (unmountedRef.current || room.rtcByClient.get(clientId) !== peerRec) return;
+          room.relay?.publish(topics.ctrl(clientId), {
+            __rtc: 'offer',
+            sdp: offer,
+          } satisfies RtcSignalMsg);
+        })
+        .catch(() => {
+          // WebRTC unavailable; MQTT relay handles seamlessly
+        });
+    } catch {
+      // Ignore WebRTC setup error; MQTT relay stays active
+    }
+  };
+
   const createOrRecoverP2PHost = useCallback((preferredRoomCode?: string) => {
     if (p2pHostRef.current) {
       onMessageRef.current({ type: 'host:created', room: toP2PPublicState(p2pHostRef.current) });
@@ -362,11 +506,12 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
       playerByBcClient: new Map(),
       relayByPlayer: new Map(),
       playerByRelayClient: new Map(),
+      rtcByClient: new Map(),
     };
     p2pHostRef.current = room;
     sessionRef.current = { role: 'host', roomCode: room.roomCode, playerId: null };
 
-    // 1. BroadcastChannel for instant local tabs & Built-In Phone Pad
+    // 1. BroadcastChannel for instant 1ms local tabs & Built-In Phone Pad
     try {
       const bc = new BroadcastChannel(`${BC_PREFIX}${room.roomCode}`);
       room.bc = bc;
@@ -414,7 +559,7 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
       // Ignore if BC unavailable
     }
 
-    // 2. TLS WebSocket MQTT Relay for cross-network smartphones (Wi-Fi <-> 4G/5G)
+    // 2. TLS WebSocket MQTT Relay + Direct WebRTC DataChannel Upgrade
     room.relay = new MqttWsRelay({
       topics: [topics.toHost],
       onMessage: (_topic, payloadText) => {
@@ -422,11 +567,47 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
         const env = safeParseJson<RelayEnvelope>(payloadText);
         if (!env || !env.clientId || !env.payload) return;
 
+        // WebRTC signaling messages from Controller
+        if (isRtcSignal(env.payload)) {
+          const peerRec = room.rtcByClient.get(env.clientId);
+          if (!peerRec) return;
+          if (env.payload.__rtc === 'answer') {
+            void peerRec.pc
+              .setRemoteDescription(env.payload.sdp)
+              .then(() => {
+                peerRec.remoteSet = true;
+                for (const c of peerRec.pendingIce) {
+                  void peerRec.pc.addIceCandidate(c).catch(() => {});
+                }
+                peerRec.pendingIce = [];
+              })
+              .catch(() => {});
+          } else if (env.payload.__rtc === 'ice') {
+            if (peerRec.remoteSet) {
+              void peerRec.pc.addIceCandidate(env.payload.candidate).catch(() => {});
+            } else {
+              peerRec.pendingIce.push(env.payload.candidate);
+            }
+          }
+          return;
+        }
+
         if (env.payload.type === 'controller:disconnect') {
           const pid = room.playerByRelayClient.get(env.clientId);
           if (pid) {
             room.playerByRelayClient.delete(env.clientId);
             handleP2PDisconnectPlayer(room, pid);
+          }
+          const rtcPeer = room.rtcByClient.get(env.clientId);
+          if (rtcPeer) {
+            try {
+              rtcPeer.reliable?.close();
+              rtcPeer.fast?.close();
+              rtcPeer.pc.close();
+            } catch {
+              // Ignore
+            }
+            room.rtcByClient.delete(env.clientId);
           }
           return;
         }
@@ -454,6 +635,8 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
             room: toP2PPublicState(room),
           } satisfies ServerWsMessage);
           broadcastP2PRoomState(room);
+          // Immediately initiate direct LAN/P2P WebRTC DataChannel for <15ms inputs
+          startHostWebRtcForClient(room, env.clientId);
           return;
         }
 
@@ -481,6 +664,9 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
       if (prev.retryJoinTimer1) clearTimeout(prev.retryJoinTimer1);
       if (prev.retryJoinTimer2) clearTimeout(prev.retryJoinTimer2);
       try {
+        prev.rtc?.reliable?.close();
+        prev.rtc?.fast?.close();
+        prev.rtc?.pc.close();
         prev.bc?.close();
         prev.relay?.destroy();
       } catch {
@@ -496,6 +682,7 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
       roomCode: cleanCode,
       bc: null,
       relay: null,
+      rtc: null,
       activeLink: null,
       joined: false,
       kicked: false,
@@ -552,6 +739,82 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
       onMessageRef.current(msg);
     };
 
+    const handleControllerRtcSignal = (sig: RtcSignalMsg) => {
+      if (typeof RTCPeerConnection === 'undefined') return;
+      if (sig.__rtc === 'offer') {
+        if (session.rtc) {
+          try {
+            session.rtc.reliable?.close();
+            session.rtc.fast?.close();
+            session.rtc.pc.close();
+          } catch {
+            // Ignore
+          }
+        }
+        try {
+          const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+          const ctrlRtc: CtrlRtcPeer = {
+            pc,
+            reliable: null,
+            fast: null,
+            pendingIce: [],
+            remoteSet: false,
+          };
+          session.rtc = ctrlRtc;
+
+          pc.ondatachannel = (ev) => {
+            const ch = ev.channel;
+            if (ch.label === 'ctrl') {
+              ctrlRtc.reliable = ch;
+              ch.onmessage = (msgEv) => {
+                const parsed = safeParseJson<ServerWsMessage>(msgEv.data);
+                if (parsed) handleIncomingServerMsg(parsed, 'relay');
+              };
+            } else if (ch.label === 'fast') {
+              ctrlRtc.fast = ch;
+            }
+          };
+
+          pc.onicecandidate = (ev) => {
+            if (ev.candidate && session.rtc === ctrlRtc) {
+              session.relay?.publish(topics.toHost, {
+                clientId: session.clientId,
+                payload: { __rtc: 'ice', candidate: ev.candidate.toJSON() },
+              } satisfies RelayEnvelope);
+            }
+          };
+
+          void pc
+            .setRemoteDescription(sig.sdp)
+            .then(() => {
+              ctrlRtc.remoteSet = true;
+              for (const c of ctrlRtc.pendingIce) {
+                void pc.addIceCandidate(c).catch(() => {});
+              }
+              ctrlRtc.pendingIce = [];
+              return pc.createAnswer();
+            })
+            .then((answer) => pc.setLocalDescription(answer).then(() => answer))
+            .then((answer) => {
+              if (unmountedRef.current || session.rtc !== ctrlRtc) return;
+              session.relay?.publish(topics.toHost, {
+                clientId: session.clientId,
+                payload: { __rtc: 'answer', sdp: answer },
+              } satisfies RelayEnvelope);
+            })
+            .catch(() => {});
+        } catch {
+          // Ignore; MQTT relay continues working
+        }
+      } else if (sig.__rtc === 'ice' && session.rtc) {
+        if (session.rtc.remoteSet) {
+          void session.rtc.pc.addIceCandidate(sig.candidate).catch(() => {});
+        } else {
+          session.rtc.pendingIce.push(sig.candidate);
+        }
+      }
+    };
+
     // 1. Try BroadcastChannel first (same-browser Built-In Pad / New Tab Pad)
     try {
       const bc = new BroadcastChannel(`${BC_PREFIX}${cleanCode}`);
@@ -571,7 +834,7 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
       // Ignore if BC unavailable
     }
 
-    // 2. If same-browser BC doesn't respond in 140ms, use TLS WSS Relay for real phones
+    // 2. If same-browser BC doesn't respond in 140ms, use TLS WSS Relay + Direct WebRTC
     session.relayFallbackTimer = setTimeout(() => {
       if (unmountedRef.current || p2pControllerRef.current !== session || session.joined) return;
 
@@ -593,8 +856,13 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
           session.retryJoinTimer2 = setTimeout(sendJoinOverRelay, 3500);
         },
         onMessage: (_topic, payloadText) => {
-          const parsed = safeParseJson<ServerWsMessage>(payloadText);
-          if (parsed) handleIncomingServerMsg(parsed, 'relay');
+          const parsed = safeParseJson<ServerWsMessage | RtcSignalMsg>(payloadText);
+          if (!parsed) return;
+          if (isRtcSignal(parsed)) {
+            handleControllerRtcSignal(parsed);
+            return;
+          }
+          handleIncomingServerMsg(parsed, 'relay');
         },
       });
     }, 140);
@@ -673,7 +941,20 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
             const bcId = hostRoom.bcByPlayer.get(msg.playerId);
             if (bcId) hostRoom.playerByBcClient.delete(bcId);
             const rId = hostRoom.relayByPlayer.get(msg.playerId);
-            if (rId) hostRoom.playerByRelayClient.delete(rId);
+            if (rId) {
+              hostRoom.playerByRelayClient.delete(rId);
+              const rtcPeer = hostRoom.rtcByClient.get(rId);
+              if (rtcPeer) {
+                try {
+                  rtcPeer.reliable?.close();
+                  rtcPeer.fast?.close();
+                  rtcPeer.pc.close();
+                } catch {
+                  // Ignore
+                }
+                hostRoom.rtcByClient.delete(rId);
+              }
+            }
             hostRoom.players.delete(msg.playerId);
             hostRoom.bcByPlayer.delete(msg.playerId);
             hostRoom.relayByPlayer.delete(msg.playerId);
@@ -693,7 +974,36 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
             clientId: ctrl.clientId,
             payload: msg,
           } satisfies BcEnvelope);
-        } else if (ctrl.activeLink === 'relay' && ctrl.relay) {
+          return;
+        }
+
+        // Ultra-low-latency path: direct WebRTC DataChannel first!
+        if (ctrl.rtc) {
+          const isHighFreqInput =
+            msg.type === 'controller:input' &&
+            (msg.input.kind === 'analog' || msg.input.kind === 'steer');
+          const fastCh = ctrl.rtc.fast;
+          const relCh = ctrl.rtc.reliable;
+
+          if (isHighFreqInput && fastCh && fastCh.readyState === 'open') {
+            try {
+              fastCh.send(JSON.stringify(msg));
+              return;
+            } catch {
+              // Fall through
+            }
+          }
+          if (relCh && relCh.readyState === 'open') {
+            try {
+              relCh.send(JSON.stringify(msg));
+              return;
+            } catch {
+              // Fall through
+            }
+          }
+        }
+
+        if (ctrl.activeLink === 'relay' && ctrl.relay) {
           const topics = getRelayTopics(ctrl.roomCode);
           ctrl.relay.publish(topics.toHost, {
             clientId: ctrl.clientId,
