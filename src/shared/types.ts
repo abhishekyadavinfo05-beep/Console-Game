@@ -1,4 +1,6 @@
+import { challengeCatalog, type ChallengeId } from './festival';
 export type GameId =
+  | ChallengeId
   | 'combat-racer'
   | 'sky-bridge'
   | 'monster-factory'
@@ -46,6 +48,7 @@ export interface GameCatalogItem {
 }
 
 export const GAME_CATALOG: GameCatalogItem[] = [
+  ...challengeCatalog,
   {
     id: 'combat-racer',
     genre: 'Racing',
@@ -427,6 +430,14 @@ export interface Player {
   score: number;
 }
 
+// A disconnected leader must yield the remote, including when the room
+// becomes empty and a new group joins before the old player reconnects.
+export function assignPartyLeader(room: { players: Map<string, Player> }) {
+  const players = [...room.players.values()];
+  const leader = players.find((p) => p.connected && p.isLeader) ?? players.find((p) => p.connected);
+  for (const p of players) p.isLeader = p === leader;
+}
+
 export interface RoomPublicState {
   roomCode: string;
   phase: ScreenPhase;
@@ -518,6 +529,7 @@ export type ClientWsMessage =
   | { type: 'host:vibrate'; targetPlayerId: string; pattern: number | number[] }
   | { type: 'host:kick_player'; playerId: string }
   | { type: 'controller:join'; roomCode: string; name: string; avatar?: AvatarId; playerId?: string }
+  | { type: 'controller:leave' }
   | { type: 'controller:ready'; ready: boolean }
   | { type: 'controller:update_profile'; name?: string; avatar?: AvatarId; color?: string }
   | { type: 'controller:input'; input: ControllerInputPayload }

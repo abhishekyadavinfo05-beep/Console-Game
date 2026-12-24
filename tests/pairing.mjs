@@ -12,10 +12,10 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(process.env.ARCADE_URL || 'http://localhost:3000');
-  const link = await page.locator('a[href*="?room="]').first().getAttribute('href');
+  const link = await page.locator('[data-join-url]').getAttribute('data-join-url');
   await page.addScriptTag({ path: createRequire(import.meta.url).resolve('jsqr') });
   const decoded = await page
-    .locator('svg[width="128"]')
+    .locator('svg[data-join-url]')
     .first()
     .evaluate(async (svg) => {
       const image = new Image();

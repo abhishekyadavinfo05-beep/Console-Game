@@ -14,13 +14,14 @@ function detectInitialMode(): { mode: 'screen' | 'controller'; roomCode: string 
   const roomParam = (params.get('room') || '').replace(/\D/g, '').slice(0, 6);
   const modeParam = params.get('mode');
 
+  if (modeParam === 'screen') return {mode:'screen',roomCode:''};
   if (roomParam || modeParam === 'controller') {
     return { mode: 'controller', roomCode: roomParam };
   }
 
   // If opened directly on a phone / narrow touch viewport, default to Controller mode
   const isTouchPhone =
-    window.innerWidth < 768 &&
+    Math.min(window.innerWidth,window.innerHeight) < 640 &&
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(pointer: coarse)').matches;
 

@@ -1,3 +1,5 @@
+import { TouchPad, touchLayout } from '../components/TouchPad';
+import type { ControllerInputPayload } from '../shared/types';
 import land from '../shared/land.json';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -7,11 +9,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  Crosshair,
   Crown,
   Delete,
   Edit3,
-  Flame,
   Gamepad2,
   LogOut,
   MapPin,
@@ -19,11 +19,8 @@ import {
   Pause,
   Play,
   RefreshCw,
-  Rocket,
   RotateCcw,
   Sparkles,
-  Swords,
-  Zap,
 } from 'lucide-react';
 import {
   AVATAR_IDS,
@@ -81,17 +78,6 @@ export function ControllerView({
   const [hostLost, setHostLost] = useState(false);
   const autoJoinAttemptedRef = useRef(false);
 
-  // Analog stick visual state
-  const [stickKnob, setStickKnob] = useState({ x: 0, y: 0 });
-  const stickPointerIdRef = useRef<number | null>(null);
-  const stickBaseRef = useRef<HTMLDivElement | null>(null);
-  const lastAnalogEmitRef = useRef(0);
-
-  // Racing state
-  const steerStateRef = useRef({ left: false, right: false, gas: false, nitro: false, brake: false, drift: false });
-  const [autoGas, setAutoGas] = useState(true);
-  const [racingUi, setRacingUi] = useState({ left: false, right: false, gas: false, nitro: false, brake: false, drift: false });
-
   // Active button visual press
   const [activeBtn, setActiveBtn] = useState<ControllerButtonId | null>(null);
 
@@ -116,6 +102,8 @@ export function ControllerView({
           setAutoJoining(false);
           setKicked(false);
           setHostLost(false);
+          autoJoinAttemptedRef.current = true;
+          sessionStorage.setItem(storagePrefix+'player_name',msg.player.name);
           setPlayer(msg.player);
           setRoom(msg.room);
           sessionStorage.setItem(`${storagePrefix}player_id`, msg.player.id);
@@ -150,6 +138,8 @@ export function ControllerView({
         case 'controller:error': {
           setAutoJoining(false);
           setErrorMsg(msg.message);
+          setPlayer(null);
+          setRoom(null);
           triggerHaptic([60, 40, 60]);
           break;
         }
@@ -175,7 +165,18 @@ export function ControllerView({
   const { status, send } = useConsoleSocket(handleWsMessage);
 
   useEffect(() => {
-    if (status === 'connected' && !playerRef.current) {
+    if (status !== 'connected') {
+      autoJoinAttemptedRef.current=false;
+      return;
+    }
+    if (playerRef.current && !autoJoinAttemptedRef.current) {
+      const p=playerRef.current;
+      const code=sessionStorage.getItem(storagePrefix+'joined_room');
+      if(code){
+        autoJoinAttemptedRef.current=true;
+        send({type:'controller:join',roomCode:code,playerId:p.id,name:p.name,avatar:p.avatar});
+      }
+    } else if (!playerRef.current) {
       const savedRoom = sessionStorage.getItem(`${storagePrefix}joined_room`);
       const savedPlayerId = sessionStorage.getItem(`${storagePrefix}player_id`);
       const savedName = localStorage.getItem('playcast_name');
@@ -184,12 +185,12 @@ export function ControllerView({
       if (!embedded && initialRoomCode.length >= 4 && !autoJoinAttemptedRef.current) {
         autoJoinAttemptedRef.current = true;
         const canReuseId = savedRoom === initialRoomCode ? savedPlayerId || undefined : undefined;
-        const joinName = savedName || `Player`;
+        const joinName = savedName || '';
         setAutoJoining(true);
         send({
           type: 'controller:join',
           roomCode: initialRoomCode,
-          name: joinName,
+          name: joinName || sessionStorage.getItem(storagePrefix+'player_name') || '',
           avatar: selectedAvatar,
           playerId: canReuseId,
         });
@@ -205,34 +206,26 @@ export function ControllerView({
     }
   }, [status, initialRoomCode, embedded, selectedAvatar, send, storagePrefix]);
 
-  const emitSteerState = useCallback(() => {
-    const s = steerStateRef.current;
-    const steerAngle = (s.right ? 1 : 0) - (s.left ? 1 : 0);
-    send({
-      type: 'controller:input',
-      input: {
-        kind: 'steer',
-        steerAngle,
-        gas: autoGas || s.gas,
-        nitro: s.nitro,
-        brake: s.brake,
-        drift: s.drift,
-      },
-    });
-  }, [autoGas, send]);
+  const emitPad = useCallback((input:ControllerInputPayload)=>{
+    send({type:'controller:input',input});
+  },[send]);
 
-  useEffect(() => {
-    if (
-      room?.phase === 'PLAYING' &&
-      (room.activeGame === 'turbo-racer' ||
-        room.activeGame === 'gt-horizon' ||
-        room.activeGame === 'kart-blitz' ||
-        room.activeGame === 'combat-racer' ||
-        room.activeGame === 'frost-shred')
-    ) {
-      emitSteerState();
-    }
-  }, [autoGas, room?.phase, room?.activeGame, emitSteerState]);
+  useEffect(()=>{
+    if(embedded || !player || !('wakeLock' in navigator))return;
+    let active=true;
+    let lease:WakeLockSentinel|undefined;
+    const request=async()=>{
+      if(document.hidden || (lease&&!lease.released))return;
+      try{
+        const token=await navigator.wakeLock.request('screen');
+        if(!active)void token.release();
+        else lease=token;
+      }catch{ /* Phones may require a secure origin or disable wake lock in power saver. */ }
+    };
+    void request();
+    document.addEventListener('visibilitychange',request);
+    return ()=>{active=false;void lease?.release();document.removeEventListener('visibilitychange',request)};
+  },[embedded,player?.id]);
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -253,49 +246,12 @@ export function ControllerView({
   };
 
   const handleLeaveRoom = () => {
+    send({type:'controller:leave'});
     sessionStorage.removeItem(`${storagePrefix}player_id`);
     sessionStorage.removeItem(`${storagePrefix}joined_room`);
     setPlayer(null);
     setRoom(null);
     setHud(null);
-  };
-
-  const updateStickFromPointer = (clientX: number, clientY: number, forceImmediate = false) => {
-    const el = stickBaseRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const maxR = Math.max(18, rect.width / 2 - 14);
-    let dx = clientX - cx;
-    let dy = clientY - cy;
-    const dist = Math.hypot(dx, dy);
-    if (dist > maxR) {
-      dx = (dx / dist) * maxR;
-      dy = (dy / dist) * maxR;
-    }
-    setStickKnob({ x: dx, y: dy });
-
-    const normX = Number((dx / maxR).toFixed(3));
-    const normY = Number((dy / maxR).toFixed(3));
-    const now = performance.now();
-    if (forceImmediate || now - lastAnalogEmitRef.current > 12) {
-      lastAnalogEmitRef.current = now;
-      send({
-        type: 'controller:input',
-        input: { kind: 'analog', dx: normX, dy: normY },
-      });
-    }
-  };
-
-  const resetStick = () => {
-    stickPointerIdRef.current = null;
-    setStickKnob({ x: 0, y: 0 });
-    lastAnalogEmitRef.current = 0;
-    send({
-      type: 'controller:input',
-      input: { kind: 'analog', dx: 0, dy: 0 },
-    });
   };
 
   const handleArcadeButton = (btn: ControllerButtonId) => {
@@ -311,7 +267,7 @@ export function ControllerView({
   const containerHeightClass = embedded ? 'h-full' : 'min-h-screen';
   const liveHeightClass = embedded ? 'h-full' : 'h-[100dvh]';
 
-  // JOIN / QR AUTO-JOIN SCREEN (AirConsole Mobile Pad Style)
+  // JOIN / QR AUTO-JOIN SCREEN (Mobile Pad)
   if (!player || !room) {
     if (autoJoining && !errorMsg) {
       return (
@@ -503,37 +459,9 @@ export function ControllerView({
   const activeGameMeta =
     GAME_CATALOG.find((g) => g.id === room.activeGame) ?? GAME_CATALOG[0];
 
-  const isRacingPad =
-    room.activeGame === 'turbo-racer' || room.activeGame === 'gt-horizon';
-
+  const layout = touchLayout(room.activeGame);
   const isFourButtonArcade =
     room.activeGame === 'neon-reflex' || room.activeGame === 'beat-drop';
-
-  const isAnalogPlusAction =
-    room.activeGame === 'astro-bumper' ||
-    room.activeGame === 'sky-strike' ||
-    room.activeGame === 'meteor-dodge' ||
-    room.activeGame === 'goal-rush' ||
-    room.activeGame === 'laser-maze' ||
-    room.activeGame === 'smash-volley' ||
-    room.activeGame === 'kitchen-rush' ||
-    room.activeGame === 'puck-clash' ||
-    room.activeGame === 'monster-factory';
-
-  const actionMeta =
-    room.activeGame === 'sky-strike'
-      ? { buttonId: 'FIRE' as const, label: 'FIRE', charging: 'FIRE', Icon: Crosshair }
-      : room.activeGame === 'goal-rush'
-      ? { buttonId: 'KICK' as const, label: 'KICK', charging: 'WAIT', Icon: Zap }
-      : room.activeGame === 'kitchen-rush'
-      ? { buttonId: 'BOOST' as const, label: 'ACTION', charging: 'WAIT', Icon: Flame }
-      : room.activeGame === 'monster-factory'
-      ? { buttonId: 'BOOST' as const, label: 'THROW', charging: 'WAIT', Icon: Sparkles }
-      : room.activeGame === 'puck-clash'
-      ? { buttonId: 'BOOST' as const, label: 'SHOT', charging: 'WAIT', Icon: Zap }
-      : room.activeGame === 'meteor-dodge' || room.activeGame === 'smash-volley'
-      ? { buttonId: 'JUMP' as const, label: 'JUMP', charging: 'WAIT', Icon: Rocket }
-      : { buttonId: 'BOOST' as const, label: 'DASH', charging: 'WAIT', Icon: Zap };
 
   const activeGameIdx = GAME_CATALOG.findIndex((g) => g.id === room.activeGame);
   const stepGame = (delta: number) => {
@@ -544,12 +472,12 @@ export function ControllerView({
 
   return (
     <div
-      className={`${liveHeightClass} bg-[#0B0E14] text-[#F0F4F8] flex flex-col overflow-hidden relative`}
+      className={`phone-controller ${liveHeightClass} bg-[#0B0E14] text-[#F0F4F8] flex flex-col overflow-hidden relative`}
       data-controller-phase={room.phase}
       data-controller-game={room.activeGame}
-      style={{ borderTop: `4px solid ${player.color}` }}
+      style={{ paddingTop: embedded?0:'env(safe-area-inset-top)', borderTop: `4px solid ${player.color}` }}
     >
-      {/* AirConsole Signature Header Bar with || Menu, Player Color Badge & Room Code */}
+      {/* PlayCast Header Bar with || Menu, Player Color Badge & Room Code */}
       <header className="h-10 shrink-0 px-2.5 border-b border-white/10 bg-[#141923] flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <button
@@ -589,10 +517,10 @@ export function ControllerView({
         </div>
       </header>
 
-      {/* AirConsole || Pause / Leader Menu Modal */}
+      {/* PlayCast Pause / Leader Menu Modal */}
       {showPauseMenu && (
         <div className="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xs bg-[#161C26] border border-white/15 rounded-2xl p-4 space-y-2.5 shadow-2xl">
+          <div className="w-full max-h-full overflow-y-auto max-w-xs bg-[#161C26] border border-white/15 rounded-2xl p-4 space-y-2.5 shadow-2xl">
             <div className="text-center space-y-0.5">
               <p className="font-display text-base font-extrabold text-white">Controller Menu</p>
               <p className="text-[11px] text-slate-400">
@@ -650,13 +578,14 @@ export function ControllerView({
         </div>
       )}
 
+      {status!=='connected' && <div role="status" className="bg-amber-400 text-black py-2 text-center font-bold">Reconnecting to your PC…</div>}
       {hostLost && (
         <div className="bg-amber-500/20 border-b border-amber-400/30 px-3 py-1 text-center text-[11px] text-amber-200">
           Big Screen disconnected — waiting for host...
         </div>
       )}
 
-      {/* AIRCONSOLE LOBBY REMOTE CONTROLLER */}
+      {/* PLAYCAST LOBBY REMOTE CONTROLLER */}
       {room.phase === 'LOBBY' && (
         <main className="flex-1 overflow-y-auto p-2.5 flex flex-col justify-between gap-2.5 max-w-lg w-full mx-auto">
           <div className="space-y-2.5">
@@ -766,12 +695,12 @@ export function ControllerView({
               </div>
             </div>
 
-            {/* AirConsole Selected Game Remote (Prev / Start / Next + Cover Photos for Leader) */}
+            {/* PlayCast Selected Game Remote (Prev / Start / Next + Cover Photos for Leader) */}
             {player.isLeader ? (
               <div className="bg-[#141A24] border border-white/10 rounded-xl p-2.5 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    AirConsole Remote ({activeGameIdx + 1}/{GAME_CATALOG.length})
+                    Game Library ({activeGameIdx + 1}/{GAME_CATALOG.length})
                   </span>
                   <span className="text-[10px] font-semibold text-[#FF5A36]">
                     {activeGameMeta.genre}
@@ -825,13 +754,14 @@ export function ControllerView({
                   </button>
                 </div>
 
-                {/* All 25 Games Photo Grid */}
+                {/* Game library */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-56 overflow-y-auto pr-0.5">
                   {GAME_CATALOG.map((g) => {
                     const active = g.id === room.activeGame;
                     return (
                       <button
                         key={g.id}
+                        data-select-game={g.id}
                         type="button"
                         onClick={() => {
                           triggerHaptic(18);
@@ -896,7 +826,7 @@ export function ControllerView({
             )}
           </div>
 
-          <div className="space-y-1.5 pt-0.5 shrink-0">
+          <div className="sticky bottom-0 space-y-1.5 py-2 shrink-0 bg-[#0B0E14]">
             <button
               type="button"
               onClick={() => {
@@ -929,212 +859,9 @@ export function ControllerView({
         </main>
       )}
 
-      {/* ANALOG STICK + ACTION BUTTON GAMES (Astro Bumper, Sky Strike, Meteor Dodge) */}
-      {room.phase === 'PLAYING' && isAnalogPlusAction && (
-        <main className="flex-1 touch-gamepad flex flex-col p-3 gap-2">
-          <div className="text-center py-0.5">
-            <p className="font-display text-xs sm:text-sm font-bold text-white">
-              {hud?.promptTitle || activeGameMeta.title}
-            </p>
-            <p className="text-[11px] text-slate-400">
-              {hud?.promptDetail || activeGameMeta.controllerStyle}
-            </p>
-          </div>
-
-          {hud?.eliminated ? (
-            <div className="flex-1 rounded-2xl bg-[#161B22] border border-white/10 flex flex-col items-center justify-center p-5 text-center gap-1.5">
-              <p className="font-display text-lg font-bold text-amber-400">
-                {room.activeGame === 'sky-strike' ? 'Tank Destroyed!' : 'Knocked Out!'}
-              </p>
-              <p className="text-xs text-slate-400">
-                {room.activeGame === 'sky-strike'
-                  ? 'Respawning on the battlefield...'
-                  : 'Watch the Big Screen!'}
-              </p>
-            </div>
-          ) : (
-            <div className="flex-1 grid grid-cols-2 gap-3 items-center">
-              <div className="flex items-center justify-center h-full">
-                <div
-                  ref={stickBaseRef}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    stickPointerIdRef.current = e.pointerId;
-                    updateStickFromPointer(e.clientX, e.clientY, true);
-                  }}
-                  onPointerMove={(e) => {
-                    if (stickPointerIdRef.current === e.pointerId) {
-                      updateStickFromPointer(e.clientX, e.clientY);
-                    }
-                  }}
-                  onPointerUp={(e) => {
-                    if (stickPointerIdRef.current === e.pointerId) {
-                      resetStick();
-                    }
-                  }}
-                  onPointerCancel={(e) => {
-                    if (stickPointerIdRef.current === e.pointerId) {
-                      resetStick();
-                    }
-                  }}
-                  className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-[#161B22] border-2 border-white/15 flex items-center justify-center touch-gamepad"
-                >
-                  <div className="w-12 h-12 rounded-full border border-white/10 pointer-events-none" />
-                  <div
-                    className="absolute w-10 h-10 rounded-full shadow-xl border-2 border-white/40 pointer-events-none"
-                    style={{
-                      backgroundColor: player.color,
-                      transform: `translate3d(${stickKnob.x}px, ${stickKnob.y}px, 0)`,
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-center h-full">
-                <button
-                  type="button"
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    handleArcadeButton(actionMeta.buttonId);
-                  }}
-                  className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full border-2 flex flex-col items-center justify-center gap-0.5 touch-gamepad cursor-pointer ${
-                    activeBtn === actionMeta.buttonId ? 'scale-95' : 'scale-100'
-                  }`}
-                  style={{
-                    backgroundColor:
-                      (hud?.cooldownPct ?? 0) > 0.05 ? '#1F2630' : `${player.color}30`,
-                    borderColor:
-                      (hud?.cooldownPct ?? 0) > 0.05 ? '#475569' : player.color,
-                  }}
-                >
-                  <actionMeta.Icon
-                    size={22}
-                    style={{
-                      color: (hud?.cooldownPct ?? 0) > 0.05 ? '#94A3B8' : player.color,
-                    }}
-                  />
-                  <span className="font-display text-xs font-bold text-white">
-                    {(hud?.cooldownPct ?? 0) > 0.05 ? actionMeta.charging : actionMeta.label}
-                  </span>
-                </button>
-              </div>
-            </div>
-          )}
-        </main>
-      )}
-
-      {/* FROST SHRED 3D CONTROLLER (< > Steer + Purple TRICK + Pink JUMP) */}
-      {room.phase === 'PLAYING' && room.activeGame === 'frost-shred' && (
-        <main className="flex-1 touch-gamepad flex flex-col p-3 gap-2">
-          <div className="bg-[#161B22] border border-white/10 rounded-xl px-3 py-1.5 flex items-center justify-between">
-            <div>
-              <p className="font-display text-xs font-bold text-white">
-                {hud?.promptTitle || 'Frost Shred 3D'}
-              </p>
-              <p className="text-[10px] text-slate-400">
-                {hud?.promptDetail || 'Steer left/right · Tap Jump & Trick in mid-air'}
-              </p>
-            </div>
-            {hud?.roundScore !== undefined && (
-              <span className="font-mono text-xs font-bold text-sky-300 tabular-nums">
-                {hud.roundScore}
-              </span>
-            )}
-          </div>
-
-          <div className="flex-1 grid grid-cols-2 gap-2.5">
-            <div className="grid grid-cols-2 gap-2 h-full">
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  steerStateRef.current.left = true;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                onPointerUp={() => {
-                  steerStateRef.current.left = false;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                onPointerCancel={() => {
-                  steerStateRef.current.left = false;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                className={`rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 touch-gamepad cursor-pointer ${
-                  racingUi.left
-                    ? 'bg-amber-400/35 border-amber-400 text-white'
-                    : 'bg-amber-500/15 border-amber-400/50 text-amber-200'
-                }`}
-              >
-                <ChevronLeft size={22} />
-                <span className="font-display text-[11px] font-bold">LEFT</span>
-              </button>
-
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  steerStateRef.current.right = true;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                onPointerUp={() => {
-                  steerStateRef.current.right = false;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                onPointerCancel={() => {
-                  steerStateRef.current.right = false;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                className={`rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 touch-gamepad cursor-pointer ${
-                  racingUi.right
-                    ? 'bg-sky-500/35 border-sky-400 text-white'
-                    : 'bg-sky-500/15 border-sky-400/50 text-sky-200'
-                }`}
-              >
-                <ChevronRight size={22} />
-                <span className="font-display text-[11px] font-bold">RIGHT</span>
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-2 h-full">
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  handleArcadeButton('TRICK');
-                }}
-                className={`flex-1 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 touch-gamepad cursor-pointer ${
-                  activeBtn === 'TRICK' ? 'scale-95 bg-purple-500/40' : 'bg-purple-600/25'
-                } border-purple-400 text-purple-100`}
-              >
-                <Sparkles size={18} />
-                <span className="font-display text-xs font-bold">TRICK</span>
-              </button>
-
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  handleArcadeButton('JUMP');
-                }}
-                className={`flex-1 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 touch-gamepad cursor-pointer ${
-                  activeBtn === 'JUMP' ? 'scale-95 bg-pink-500/45' : 'bg-pink-600/25'
-                } border-pink-400 text-pink-100`}
-              >
-                <Rocket size={18} />
-                <span className="font-display text-xs font-bold">JUMP</span>
-              </button>
-            </div>
-          </div>
-        </main>
+      {room.phase==='PLAYING' && layout && (
+        <TouchPad key={room.activeGame} layout={layout} game={activeGameMeta} hud={hud}
+          color={player.color} emit={emitPad} paused={showPauseMenu || status!=='connected'||hostLost} vibrate={triggerHaptic}/>
       )}
 
       {/* COUCH QUIZ CONTROLLER (4 Private Answer Pads A/B/C/D) */}
@@ -1193,96 +920,6 @@ export function ControllerView({
               </button>
             ))}
           </div>
-        </main>
-      )}
-
-      {/* TOWER BRAWL CONTROLLER (Analog Stick + JUMP & SMASH) */}
-      {room.phase === 'PLAYING' && room.activeGame === 'tower-brawl' && (
-        <main className="flex-1 touch-gamepad flex flex-col p-3 gap-2">
-          <div className="text-center py-0.5">
-            <p className="font-display text-xs sm:text-sm font-bold text-white">
-              {hud?.promptTitle || 'Tower Brawl'}
-            </p>
-            <p className="text-[11px] text-slate-400">
-              {hud?.promptDetail || 'Move with Stick · Double-Jump & Smash!'}
-            </p>
-          </div>
-
-          {hud?.eliminated ? (
-            <div className="flex-1 rounded-2xl bg-[#161B22] border border-white/10 flex flex-col items-center justify-center p-5 text-center gap-1.5">
-              <p className="font-display text-lg font-bold text-amber-400">Out of Stocks!</p>
-              <p className="text-xs text-slate-400">Watch the Big Screen for the winner!</p>
-            </div>
-          ) : (
-            <div className="flex-1 grid grid-cols-2 gap-3 items-center">
-              <div className="flex items-center justify-center h-full">
-                <div
-                  ref={stickBaseRef}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    stickPointerIdRef.current = e.pointerId;
-                    updateStickFromPointer(e.clientX, e.clientY, true);
-                  }}
-                  onPointerMove={(e) => {
-                    if (stickPointerIdRef.current === e.pointerId) {
-                      updateStickFromPointer(e.clientX, e.clientY);
-                    }
-                  }}
-                  onPointerUp={(e) => {
-                    if (stickPointerIdRef.current === e.pointerId) {
-                      resetStick();
-                    }
-                  }}
-                  onPointerCancel={(e) => {
-                    if (stickPointerIdRef.current === e.pointerId) {
-                      resetStick();
-                    }
-                  }}
-                  className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-[#161B22] border-2 border-white/15 flex items-center justify-center touch-gamepad"
-                >
-                  <div className="w-12 h-12 rounded-full border border-white/10 pointer-events-none" />
-                  <div
-                    className="absolute w-10 h-10 rounded-full shadow-xl border-2 border-white/40 pointer-events-none"
-                    style={{
-                      backgroundColor: player.color,
-                      transform: `translate3d(${stickKnob.x}px, ${stickKnob.y}px, 0)`,
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-2.5 h-full justify-center">
-                <button
-                  type="button"
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    handleArcadeButton('JUMP');
-                  }}
-                  className={`flex-1 max-h-24 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 touch-gamepad cursor-pointer ${
-                    activeBtn === 'JUMP' ? 'scale-95 bg-sky-500/35' : 'bg-sky-500/20'
-                  } border-sky-400 text-white`}
-                >
-                  <Rocket size={18} />
-                  <span className="font-display text-xs font-bold">JUMP</span>
-                </button>
-
-                <button
-                  type="button"
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    handleArcadeButton('ATTACK');
-                  }}
-                  className={`flex-1 max-h-24 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 touch-gamepad cursor-pointer ${
-                    activeBtn === 'ATTACK' ? 'scale-95 bg-red-500/40' : 'bg-red-500/25'
-                  } border-red-400 text-white`}
-                >
-                  <Swords size={18} />
-                  <span className="font-display text-xs font-bold">SMASH</span>
-                </button>
-              </div>
-            </div>
-          )}
         </main>
       )}
 
@@ -1600,7 +1237,7 @@ export function ControllerView({
               {hud?.lockedOut ? 'WAITING TURN...' : 'DROP BLOCK'}
             </span>
             <span className="text-[11px] font-medium text-slate-300">
-              {hud?.lockedOut ? 'Watch the Big Screen crane!' : 'Tap right on center for +180 Perfect'}
+              {hud?.lockedOut ? 'Watch the Big Screen crane!' : 'Drop at the centre for +300'}
             </span>
           </button>
         </main>
@@ -1724,314 +1361,6 @@ export function ControllerView({
         </main>
       )}
 
-      {/* BURNIN' COMBAT 3D CONTROLLER (FIRE 1 / DRIFT / FIRE 2 + LEFT / BRAKE / RIGHT) */}
-      {room.phase === 'PLAYING' && room.activeGame === 'combat-racer' && (
-        <main className="flex-1 touch-gamepad flex flex-col p-3 gap-2 bg-[#101318]">
-          <div className="bg-[#1B2028] border border-white/15 rounded-xl px-3 py-1.5 flex items-center justify-between">
-            <span className="font-display text-xs font-extrabold text-white truncate">
-              {hud?.promptTitle || 'Burnin’ Combat 3D'}
-            </span>
-            <span className="font-mono text-[11px] font-bold text-sky-300">
-              Rockets x{hud?.ammo ?? 20}
-            </span>
-          </div>
-
-          <div className="flex-1 grid grid-cols-3 grid-rows-2 gap-2">
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                handleArcadeButton('FIRE1');
-              }}
-              className={`rounded-xl border-2 border-lime-400 bg-lime-500/20 flex flex-col items-center justify-center touch-gamepad cursor-pointer ${
-                activeBtn === 'FIRE1' ? 'scale-95 bg-lime-500/40' : ''
-              }`}
-            >
-              <span className="font-display text-sm font-black text-lime-300">FIRE 1</span>
-              <span className="text-[10px] text-slate-300">Minigun</span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.currentTarget.setPointerCapture(e.pointerId);
-                steerStateRef.current.drift = true;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              onPointerUp={() => {
-                steerStateRef.current.drift = false;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              onPointerCancel={() => {
-                steerStateRef.current.drift = false;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              className={`rounded-xl border-2 border-amber-400 flex flex-col items-center justify-center touch-gamepad cursor-pointer ${
-                racingUi.drift ? 'bg-amber-500/40 text-white' : 'bg-amber-500/15 text-amber-300'
-              }`}
-            >
-              <span className="font-display text-sm font-black">DRIFT</span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                handleArcadeButton('FIRE2');
-              }}
-              className={`rounded-xl border-2 border-sky-400 bg-sky-500/20 flex flex-col items-center justify-center touch-gamepad cursor-pointer ${
-                activeBtn === 'FIRE2' ? 'scale-95 bg-sky-500/40' : ''
-              }`}
-            >
-              <span className="font-display text-sm font-black text-sky-300">FIRE 2</span>
-              <span className="text-[10px] text-slate-300">Rocket</span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.currentTarget.setPointerCapture(e.pointerId);
-                steerStateRef.current.left = true;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              onPointerUp={() => {
-                steerStateRef.current.left = false;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              onPointerCancel={() => {
-                steerStateRef.current.left = false;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              className={`rounded-xl border-2 border-white/25 flex flex-col items-center justify-center touch-gamepad cursor-pointer ${
-                racingUi.left ? 'bg-white/25 text-white' : 'bg-[#1D222B] text-slate-200'
-              }`}
-            >
-              <ChevronLeft size={22} />
-              <span className="font-display text-[11px] font-bold">LEFT</span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.currentTarget.setPointerCapture(e.pointerId);
-                steerStateRef.current.brake = true;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              onPointerUp={() => {
-                steerStateRef.current.brake = false;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              onPointerCancel={() => {
-                steerStateRef.current.brake = false;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              className={`rounded-xl border-2 border-red-500 flex flex-col items-center justify-center touch-gamepad cursor-pointer ${
-                racingUi.brake ? 'bg-red-500/45 text-white' : 'bg-red-500/20 text-red-300'
-              }`}
-            >
-              <span className="font-display text-sm font-black">BRAKE</span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.currentTarget.setPointerCapture(e.pointerId);
-                steerStateRef.current.right = true;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              onPointerUp={() => {
-                steerStateRef.current.right = false;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              onPointerCancel={() => {
-                steerStateRef.current.right = false;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              className={`rounded-xl border-2 border-white/25 flex flex-col items-center justify-center touch-gamepad cursor-pointer ${
-                racingUi.right ? 'bg-white/25 text-white' : 'bg-[#1D222B] text-slate-200'
-              }`}
-            >
-              <ChevronRight size={22} />
-              <span className="font-display text-[11px] font-bold">RIGHT</span>
-            </button>
-          </div>
-        </main>
-      )}
-
-      {/* KART BLITZ 3D CONTROLLER (LEFT / USE / RIGHT) */}
-      {room.phase === 'PLAYING' && room.activeGame === 'kart-blitz' && (
-        <main className="flex-1 touch-gamepad flex flex-col p-3 gap-2.5 bg-[#0C4A6E]">
-          <div className="rounded-xl px-3 py-1.5 text-center font-display text-xs sm:text-sm font-black text-white shadow-md" style={{ backgroundColor: player.color }}>
-            {player.name} · {hud?.promptTitle || 'Kart Blitz 3D'}
-          </div>
-
-          <div className="flex-1 grid grid-cols-3 gap-2.5 items-stretch">
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.currentTarget.setPointerCapture(e.pointerId);
-                steerStateRef.current.left = true;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              onPointerUp={() => {
-                steerStateRef.current.left = false;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              onPointerCancel={() => {
-                steerStateRef.current.left = false;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              className={`rounded-2xl border-2 border-white/80 flex flex-col items-center justify-center gap-0.5 touch-gamepad cursor-pointer ${
-                racingUi.left ? 'bg-sky-400 text-white scale-95' : 'bg-sky-500 text-white'
-              }`}
-            >
-              <ChevronLeft size={24} />
-              <span className="font-display text-xs font-black">LEFT</span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                handleArcadeButton('USE');
-              }}
-              className={`rounded-2xl border-2 border-white/80 bg-amber-400 text-slate-900 flex flex-col items-center justify-center gap-0.5 touch-gamepad cursor-pointer ${
-                activeBtn === 'USE' ? 'scale-95 bg-amber-300' : ''
-              }`}
-            >
-              <Zap size={20} />
-              <span className="font-display text-xs font-black">USE</span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.currentTarget.setPointerCapture(e.pointerId);
-                steerStateRef.current.right = true;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              onPointerUp={() => {
-                steerStateRef.current.right = false;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              onPointerCancel={() => {
-                steerStateRef.current.right = false;
-                setRacingUi({ ...steerStateRef.current });
-                emitSteerState();
-              }}
-              className={`rounded-2xl border-2 border-white/80 flex flex-col items-center justify-center gap-0.5 touch-gamepad cursor-pointer ${
-                racingUi.right ? 'bg-sky-400 text-white scale-95' : 'bg-sky-500 text-white'
-              }`}
-            >
-              <ChevronRight size={24} />
-              <span className="font-display text-xs font-black">RIGHT</span>
-            </button>
-          </div>
-        </main>
-      )}
-
-      {/* SKY BRIDGE 3D CONTROLLER */}
-      {room.phase === 'PLAYING' && room.activeGame === 'sky-bridge' && (
-        <main className="flex-1 touch-gamepad flex flex-col p-3 gap-2 max-w-lg w-full mx-auto">
-          <div className="bg-[#161B22] border border-white/10 rounded-xl px-3 py-1.5 text-center">
-            <p className="font-display text-xs font-bold text-white">
-              {hud?.promptTitle || 'Sky Bridge 3D'}
-            </p>
-            <p className="text-[11px] text-slate-400">
-              {hud?.promptDetail || 'Swipe or Tap Left / Jump / Right'}
-            </p>
-          </div>
-
-          <div
-            ref={stickBaseRef}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.currentTarget.setPointerCapture(e.pointerId);
-              stickPointerIdRef.current = e.pointerId;
-              updateStickFromPointer(e.clientX, e.clientY, true);
-            }}
-            onPointerMove={(e) => {
-              if (stickPointerIdRef.current === e.pointerId) {
-                updateStickFromPointer(e.clientX, e.clientY);
-              }
-            }}
-            onPointerUp={(e) => {
-              if (stickPointerIdRef.current === e.pointerId) resetStick();
-            }}
-            onPointerCancel={() => resetStick()}
-            className="flex-1 rounded-2xl border-2 border-white/40 flex flex-col items-center justify-center gap-3 touch-gamepad relative overflow-hidden p-3"
-            style={{ backgroundColor: `${player.color}CC` }}
-          >
-            <span className="font-display text-sm font-extrabold text-white">
-              Swipe Horizontal to Dodge
-            </span>
-            <span className="font-display text-xs font-semibold text-white/90">
-              Swipe Up to Jump
-            </span>
-            <div className="flex items-center gap-2 z-10 pt-1">
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  send({ type: 'controller:input', input: { kind: 'analog', dx: -1, dy: 0 } });
-                }}
-                onPointerUp={() => send({ type: 'controller:input', input: { kind: 'analog', dx: 0, dy: 0 } })}
-                className="px-3.5 py-2 rounded-lg bg-black/35 border border-white/40 font-display text-xs font-bold text-white cursor-pointer"
-              >
-                ◀ LEFT
-              </button>
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  handleArcadeButton('JUMP');
-                }}
-                className="px-3.5 py-2 rounded-lg bg-amber-400 text-slate-900 font-display text-xs font-black cursor-pointer"
-              >
-                ▲ JUMP
-              </button>
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  send({ type: 'controller:input', input: { kind: 'analog', dx: 1, dy: 0 } });
-                }}
-                onPointerUp={() => send({ type: 'controller:input', input: { kind: 'analog', dx: 0, dy: 0 } })}
-                className="px-3.5 py-2 rounded-lg bg-black/35 border border-white/40 font-display text-xs font-bold text-white cursor-pointer"
-              >
-                RIGHT ▶
-              </button>
-            </div>
-          </div>
-        </main>
-      )}
-
       {/* CASTLE SIEGE PHYSICS CONTROLLER */}
       {room.phase === 'PLAYING' && room.activeGame === 'castle-siege' && (
         <main className="flex-1 touch-gamepad flex flex-col p-3 gap-2 max-w-lg w-full mx-auto">
@@ -2135,159 +1464,6 @@ export function ControllerView({
               <circle cx="66" cy="22" r="2.5" fill="#0F172A" />
               <path d="M 55 32 Q 60 36 65 32" stroke="#0F172A" strokeWidth="2.5" fill="none" strokeLinecap="round" />
             </svg>
-          </div>
-        </main>
-      )}
-
-      {/* RACING CONTROLLER (GT Horizon 3D & Turbo Racer) */}
-      {room.phase === 'PLAYING' && isRacingPad && (
-        <main className="flex-1 touch-gamepad flex flex-col p-3 gap-2">
-          <div className="flex items-center justify-between bg-[#161B22] border border-white/10 rounded-xl px-3 py-1.5">
-            <div>
-              <p className="font-display text-xs font-bold text-white">
-                {hud?.promptTitle || activeGameMeta.title}
-              </p>
-              <p className="text-[10px] text-slate-400">Steer left/right and fire Nitro</p>
-            </div>
-            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autoGas}
-                onChange={(e) => setAutoGas(e.target.checked)}
-                className="w-3.5 h-3.5 rounded accent-[#FF5A36]"
-              />
-              <span>Auto-Gas</span>
-            </label>
-          </div>
-
-          <div className="flex-1 grid grid-cols-2 gap-2.5">
-            <div className="grid grid-cols-2 gap-2 h-full">
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  steerStateRef.current.left = true;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                onPointerUp={() => {
-                  steerStateRef.current.left = false;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                onPointerCancel={() => {
-                  steerStateRef.current.left = false;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                className={`rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 touch-gamepad cursor-pointer ${
-                  racingUi.left
-                    ? 'bg-[#3B82F6]/30 border-[#3B82F6] text-white'
-                    : 'bg-[#161B22] border-white/15 text-slate-200'
-                }`}
-              >
-                <ChevronLeft size={22} />
-                <span className="font-display text-[11px] font-bold">LEFT</span>
-              </button>
-
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  steerStateRef.current.right = true;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                onPointerUp={() => {
-                  steerStateRef.current.right = false;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                onPointerCancel={() => {
-                  steerStateRef.current.right = false;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                className={`rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 touch-gamepad cursor-pointer ${
-                  racingUi.right
-                    ? 'bg-[#3B82F6]/30 border-[#3B82F6] text-white'
-                    : 'bg-[#161B22] border-white/15 text-slate-200'
-                }`}
-              >
-                <ChevronRight size={22} />
-                <span className="font-display text-[11px] font-bold">RIGHT</span>
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-2 h-full">
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  triggerHaptic(30);
-                  steerStateRef.current.nitro = true;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                onPointerUp={() => {
-                  steerStateRef.current.nitro = false;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                onPointerCancel={() => {
-                  steerStateRef.current.nitro = false;
-                  setRacingUi({ ...steerStateRef.current });
-                  emitSteerState();
-                }}
-                className={`flex-1 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 touch-gamepad cursor-pointer ${
-                  racingUi.nitro
-                    ? 'bg-[#F59E0B]/35 border-[#F59E0B] text-white'
-                    : 'bg-[#1F2630] border-amber-500/40 text-amber-300'
-                }`}
-              >
-                <Flame size={18} />
-                <span className="font-display text-xs font-bold">NITRO</span>
-                <div className="w-16 h-1 rounded-full bg-black/40 overflow-hidden mt-0.5">
-                  <div
-                    className="h-full bg-[#F59E0B]"
-                    style={{ width: `${Math.round((hud?.cooldownPct ?? 1) * 100)}%` }}
-                  />
-                </div>
-              </button>
-
-              {!autoGas && (
-                <button
-                  type="button"
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    steerStateRef.current.gas = true;
-                    setRacingUi({ ...steerStateRef.current });
-                    emitSteerState();
-                  }}
-                  onPointerUp={() => {
-                    steerStateRef.current.gas = false;
-                    setRacingUi({ ...steerStateRef.current });
-                    emitSteerState();
-                  }}
-                  onPointerCancel={() => {
-                    steerStateRef.current.gas = false;
-                    setRacingUi({ ...steerStateRef.current });
-                    emitSteerState();
-                  }}
-                  className={`flex-1 rounded-xl border-2 flex items-center justify-center touch-gamepad cursor-pointer ${
-                    racingUi.gas
-                      ? 'bg-[#10B981]/35 border-[#10B981] text-white'
-                      : 'bg-[#161B22] border-white/15 text-slate-200'
-                  }`}
-                >
-                  <span className="font-display text-sm font-bold">GAS PEDAL</span>
-                </button>
-              )}
-            </div>
           </div>
         </main>
       )}

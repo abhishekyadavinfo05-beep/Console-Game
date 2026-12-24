@@ -1,3 +1,5 @@
+import {isChallenge} from '../shared/festival';
+import {FestivalGame} from '../games/festival/FestivalGame';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -75,6 +77,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
 
   const inputsRef = useRef<Record<string, ControllerInputPayload>>({});
   const keyboardPad = useRef<string | undefined>(undefined);
+  const playerHud = useRef(new Map<string, ControllerHudUpdate>());
   const lastSoloHud = useRef<ControllerHudUpdate | undefined>(undefined);
   const prevPlayerCountRef = useRef(0);
   const roomRef = useRef<RoomPublicState | null>(null);
@@ -137,7 +140,17 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
             if (keyboardPad.current === p.id) delete inputsRef.current['local-kb'];
           }
         }
-        if (msg.room.phase !== 'PLAYING') lastSoloHud.current = undefined;
+        if (msg.room.phase !== 'PLAYING') {
+          lastSoloHud.current = undefined;
+          playerHud.current.clear();
+        } else {
+          for (const p of msg.room.players) {
+            if (!p.connected || roomRef.current?.players.some(old=>old.id===p.id && old.connected)) continue;
+            const hud = playerHud.current.get(p.id);
+            if (hud && hud.activeGame === msg.room.activeGame && !keyboardPad.current)
+              sendRef.current({ type: 'host:controller_hud', hud, targetPlayerId:p.id });
+          }
+        }
         prevPlayerCountRef.current = connectedCount;
         setRoom(msg.room);
         break;
@@ -232,11 +245,31 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
     }
   }, [room?.roomCode]);
 
+  const [addresses, setAddresses] = useState<string[]>([]);
+  const [network, setNetwork] = useState('');
+  const local = ['localhost','127.0.0.1','[::1]'].includes(window.location.hostname);
+  useEffect(() => {
+    if (!local) return;
+    const request = new AbortController();
+    const refresh = async () => {
+      try {
+        const response = await fetch('/api/pairing', { signal: request.signal, cache: 'no-store' });
+        const data = await response.json();
+        if (!Array.isArray(data.origins)) return;
+        setAddresses(data.origins);
+        setNetwork(previous => data.origins.includes(previous) ? previous : data.origins[0] ?? '');
+      } catch { /* Static deployments use the shared origin. */ }
+    };
+    void refresh();
+    window.addEventListener('focus', refresh);
+    return () => { request.abort(); window.removeEventListener('focus', refresh); };
+  }, [local]);
+
   const controllerUrl = useMemo(() => {
     if (!room) return '';
-    const base = qrMode === 'shared' ? sharedOrigin : window.location.origin;
+    const base = network || (qrMode === 'shared' ? sharedOrigin : window.location.origin);
     return `${base}/?room=${room.roomCode}`;
-  }, [room, qrMode, sharedOrigin]);
+  }, [room, qrMode, sharedOrigin, network]);
 
   const localTabControllerUrl = useMemo(() => {
     if (!room) return '';
@@ -248,6 +281,12 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
     [room?.activeGame]
   );
 
+  const [fullscreen,setFullscreen] = useState(false);
+  useEffect(()=>{
+    const sync = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange',sync);
+    return ()=>document.removeEventListener('fullscreenchange',sync);
+  },[]);
   const toggleMute = () => {
     const next = !muted;
     sound.muted = next;
@@ -255,9 +294,10 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
     if (!next) sound.unlock();
   };
 
-  const handleCopyUrl = () => {
+  const handleCopyUrl = async () => {
     if (!controllerUrl) return;
-    navigator.clipboard?.writeText(controllerUrl).catch(() => {});
+    try { await navigator.clipboard.writeText(controllerUrl); }
+    catch { window.prompt('Copy this controller link', controllerUrl); return; }
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
@@ -287,6 +327,8 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
 
   const handleSendHud = useCallback(
     (hud: ControllerHudUpdate, targetPlayerId?: string) => {
+      if(!targetPlayerId) playerHud.current.clear();
+      else if(targetPlayerId !== 'local-kb') playerHud.current.set(targetPlayerId,hud);
       if (!targetPlayerId || targetPlayerId === 'local-kb') lastSoloHud.current = hud;
       if (targetPlayerId === 'local-kb') {
         targetPlayerId = keyboardPad.current;
@@ -360,8 +402,11 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
     return () => window.removeEventListener('keydown', stopScroll);
   }, [room?.phase]);
 
+  useEffect(() => {
+    if(room?.phase==='PLAYING') window.scrollTo({ top:0,behavior:'instant' });
+  }, [room?.phase]);
   const connectedPlayers = room?.players.filter((p) => p.connected) ?? [];
-  const featuredNavGames = GAME_CATALOG.slice(0, 4);
+  const featuredNavGames = GAME_CATALOG.filter(g => ['gt-horizon', 'sky-bridge', 'goal-rush'].includes(g.id));
   const filteredGames = useMemo(
     () =>
       selectedGenre === 'All'
@@ -371,7 +416,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
   );
 
   return (
-    <div className="min-h-screen bg-[#0E1117] text-[#F0F4F8] flex flex-col">
+    <div className="min-h-screen bg-[#0E1117] text-[#F0F4F8] flex flex-col" data-screen-phase={room?.phase}>
       {/* Three-Zone Top Bar Contract */}
       <header className="border-b border-white/10 bg-[#0E1117]/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
@@ -419,7 +464,12 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
             })}
           </nav>
 
-          <div className="shrink-0">
+          <div className="shrink-0 flex items-center gap-2">
+            {document.fullscreenEnabled && <button type="button" onClick={()=>{
+              sound.unlock();
+              if(document.fullscreenElement) void document.exitFullscreen();
+              else void document.documentElement.requestFullscreen().catch(()=>{});
+            }} className="hidden sm:block rounded-lg border border-white/20 px-3 py-2 text-xs cursor-pointer">{fullscreen?'Exit fullscreen':'Fullscreen'}</button>}
             {room?.phase === 'PLAYING' ? (
               <button
                 type="button"
@@ -458,15 +508,15 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
               {room.phase === 'LOBBY' ? (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch flex-1">
                   {/* Left Column: Phone Pairing & Live Roster */}
-                  <section className="lg:col-span-5 bg-[#161B22] border border-white/10 rounded-2xl p-6 flex flex-col justify-between gap-5">
+                  <section className="lg:col-span-5 bg-[#161B22] border border-white/10 rounded-2xl p-5 flex flex-col gap-5">
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
                         <div>
                           <h1 className="font-display text-2xl font-bold text-white">
-                            Connect Your Phones
+                            Scan to play
                           </h1>
                           <p className="text-xs text-slate-400 mt-0.5">
-                            Scan QR or enter room code on mobile browsers
+                            Your phone is the controller. Watch the game here.
                           </p>
                         </div>
                         <div className="flex items-center gap-1.5 text-xs text-slate-400 shrink-0">
@@ -493,7 +543,8 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                           <div className="bg-white p-2.5 rounded-xl shrink-0">
                             <QRCodeSVG
                               value={controllerUrl}
-                              size={128}
+                              size={166}
+                              data-join-url={controllerUrl}
                               level="M"
                               bgColor="#FFFFFF"
                               fgColor="#0E1117"
@@ -526,6 +577,16 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                           </div>
                         </div>
 
+                        <div className="text-xs leading-5 text-slate-300 break-words">
+                          {local && !network ? 'Connect this PC to Wi-Fi, then refresh to pair a phone.' :
+                           window.location.hostname.endsWith('.preview.chatgpt.site') ? 'Private preview. Sign in on your phone or run PlayCast on your PC for guest access.' :
+                           network ? 'Connect each phone to the same Wi-Fi as this PC.' : 'Scan with the camera on each phone.'}
+                          <a className="block font-mono text-sky-300 break-all" href={controllerUrl} target="_blank" rel="noopener noreferrer">{controllerUrl}</a>
+                          {addresses.length>1 && <label className="block pt-2">PC network
+                            <select value={network} className="ml-2 bg-slate-900 p-1 rounded" onChange={e=>setNetwork(e.target.value)}>
+                              {addresses.map(a=><option key={a}>{a}</option>)}
+                            </select></label>}
+                        </div>
                         {isAiStudioDevHost && (
                           <div className="pt-3 border-t border-white/10 space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
@@ -718,7 +779,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                       </div>
                     </div>
 
-                    {/* 15-Game Cartridge Library with Genre Tabs */}
+                    {/* Library with genre tabs */}
                     <div className="space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-baseline gap-2">
@@ -785,7 +846,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   </section>
                 </div>
               ) : room.phase === 'PLAYING' ? (
-                <div className="flex-1 flex flex-col gap-4">
+                <div className="console-match flex-1 flex flex-col gap-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3 text-sm">
                       <h1 className="font-display text-xl font-bold text-white">
@@ -816,6 +877,17 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                     </div>
                   </div>
 
+                  {isChallenge(room.activeGame) && (
+                    <FestivalGame id={room.activeGame}
+                      key={`festival-${matchKey}`}
+                      players={matchPlayers}
+                      fillBots={room.fillBots}
+                      inputsRef={inputsRef}
+                      onSendHud={handleSendHud}
+                      onVibrate={handleVibrate}
+                      onGameOver={handleGameOver}
+                    />
+                  )}
                   {room.activeGame === 'frost-shred' && (
                     <FrostShredGame
                       key={`frost-${matchKey}`}

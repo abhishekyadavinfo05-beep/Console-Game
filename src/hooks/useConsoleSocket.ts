@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AVATAR_IDS,
+  assignPartyLeader,
+  GAME_CATALOG,
   ClientWsMessage,
   GameId,
   PLAYER_PALETTE,
@@ -289,17 +291,6 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
     }
   };
 
-  const reassignP2PLeaderIfNeeded = (room: P2PHostRoom) => {
-    const list = Array.from(room.players.values());
-    const connected = list.filter((p) => p.connected);
-    if (connected.length === 0) return;
-    const hasLeader = connected.some((p) => p.isLeader);
-    if (!hasLeader) {
-      for (const p of list) p.isLeader = false;
-      connected[0].isLeader = true;
-    }
-  };
-
   const pickUnusedP2PColor = (room: P2PHostRoom): string => {
     const used = new Set(Array.from(room.players.values()).map((p) => p.color));
     const free = PLAYER_PALETTE.find((c) => !used.has(c));
@@ -347,7 +338,7 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
         name: cleanName,
         color: pickUnusedP2PColor(room),
         avatar,
-        isLeader: Array.from(room.players.values()).filter((p) => p.connected).length === 0,
+        isLeader: false,
         ready: false,
         connected: true,
         score: 0,
@@ -355,7 +346,7 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
       room.players.set(player.id, player);
     }
 
-    reassignP2PLeaderIfNeeded(room);
+    assignPartyLeader(room);
     return { player };
   };
 
@@ -364,6 +355,10 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
     if (!player) return;
 
     switch (msg.type) {
+      case 'controller:leave': {
+        handleP2PDisconnectPlayer(room, playerId);
+        break;
+      }
       case 'controller:ready': {
         player.ready = msg.ready;
         broadcastP2PRoomState(room);
@@ -393,6 +388,7 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
       case 'controller:leader_action': {
         if (!player.isLeader) return;
         if (msg.action === 'select_game' && msg.gameId) {
+          if (room.phase !== 'LOBBY' || !GAME_CATALOG.some(g => g.id === msg.gameId)) return;
           room.activeGame = msg.gameId;
           broadcastP2PRoomState(room);
         }
@@ -410,9 +406,10 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
     const player = room.players.get(playerId);
     if (!player) return;
     player.connected = false;
+    player.ready = false;
     room.bcByPlayer.delete(playerId);
     room.relayByPlayer.delete(playerId);
-    reassignP2PLeaderIfNeeded(room);
+    assignPartyLeader(room);
     broadcastP2PRoomState(room);
   };
 
@@ -497,7 +494,7 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
     const room: P2PHostRoom = {
       roomCode: initialCode,
       phase: 'LOBBY',
-      activeGame: 'combat-racer',
+      activeGame: 'crown-cove',
       fillBots: true,
       players: new Map(),
       bc: null,
@@ -958,7 +955,7 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
             hostRoom.players.delete(msg.playerId);
             hostRoom.bcByPlayer.delete(msg.playerId);
             hostRoom.relayByPlayer.delete(msg.playerId);
-            reassignP2PLeaderIfNeeded(hostRoom);
+            assignPartyLeader(hostRoom);
             broadcastP2PRoomState(hostRoom);
             break;
           }
@@ -1320,7 +1317,9 @@ export function useConsoleSocket(onMessage: (msg: ServerWsMessage) => void) {
       } else if (transportRef.current === 'http') {
         void sendViaHttp(msg);
       } else {
-        queueRef.current.push(msg);
+        // Movement from before a disconnect must never play back after reconnect.
+        if (msg.type !== 'controller:input' && msg.type !== 'host:controller_hud' && msg.type !== 'host:vibrate')
+          queueRef.current.push(msg);
       }
     },
     [sendViaHttp, sendViaP2P]

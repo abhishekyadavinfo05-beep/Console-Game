@@ -1,3 +1,4 @@
+import { explorer } from '../mascot';
 import * as T from 'three';
 import type { Stage } from './stage';
 
@@ -86,24 +87,45 @@ function rig(s: Stage, color: string, role: Role, i: number) {
 export function character(s: Stage, p: Actor, i: number, role: Role, action = 0, lift = 0, scale = 1) {
   const id = 'player' + i;
   const team = p.team === 'LEFT' ? '#ff4d25' : p.team === 'RIGHT' ? '#1475ff' : p.color;
-  const model = s.get(id, () => rig(s, team, role, i));
-  const stride = Math.sin(s.time * 13 + i) * Math.min(0.88, Math.hypot(p.vx ?? 0, p.vy ?? 0) / 340);
   const ground = s.side ? s.y(p.y) : lift;
   const depth = s.side ? i * 3 : s.z(p.y);
-  model.position.set(p.x, ground + Math.abs(stride) * 3, depth);
-  model.scale.setScalar(scale);
-  model.rotation.y = Math.PI / 2 - (p.angle ?? 0);
-  model.head.rotation.y = Math.sin(s.time * 2 + i) * 0.13;
-  const [ll, la, rl, ra] = model.limbs;
-  ll.rotation.x = stride;
-  rl.rotation.x = -stride - (role === 'striker' ? action * 1.45 : 0);
-  la.rotation.x = -stride * 0.8 - (role === 'volley' ? action * 2.7 : 0.2);
-  ra.rotation.x = stride * 0.8 - (role === 'volley' ? action * 2.7 : 0.12);
-  if (role === 'knight') {
-    ra.rotation.x = -0.36 - action * 1.18;
-    ra.rotation.y = 0.5 - action * 1.9;
-    model.rotation.y *= 0.74;
-    model.rotation.x = action * 0.32;
+  const model = s.get(id, () => {
+    if (role === 'volley' || role === 'striker') {
+      const athlete = explorer(team, i, true);
+      return Object.assign(athlete.group, { limbs: athlete.limbs, head: athlete.head, pose: athlete.pose });
+    }
+    return rig(s, team, role, i);
+  });
+  if ('pose' in model) {
+    model.position.set(p.x, ground, depth);
+    model.rotation.y = Math.PI / 2 - (p.angle ?? 0);
+    model.scale.setScalar(30 * scale);
+    model.pose(
+      s.time,
+      Math.hypot(p.vx ?? 0, p.vy ?? 0) / 340,
+      role === 'volley' ? action : 0,
+      role === 'volley' ? action : 0,
+      0,
+      role === 'striker' ? action : 0,
+    );
+  } else {
+    const stride = Math.sin(s.time * 13 + i) * Math.min(0.88, Math.hypot(p.vx ?? 0, p.vy ?? 0) / 340);
+
+    model.position.set(p.x, ground + Math.abs(stride) * 3, depth);
+    model.scale.setScalar(scale);
+    model.rotation.y = Math.PI / 2 - (p.angle ?? 0);
+    model.head.rotation.y = Math.sin(s.time * 2 + i) * 0.13;
+    const [ll, la, rl, ra] = model.limbs;
+    ll.rotation.x = stride;
+    rl.rotation.x = -stride;
+    la.rotation.x = -stride * 0.8 - 0.2;
+    ra.rotation.x = stride * 0.8 - 0.12;
+    if (role === 'knight') {
+      ra.rotation.x = -0.36 - action * 1.18;
+      ra.rotation.y = 0.5 - action * 1.9;
+      model.rotation.y *= 0.74;
+      model.rotation.x = action * 0.32;
+    }
   }
   if (!s.side) {
     s.contact(id, p.x, p.y, 35);

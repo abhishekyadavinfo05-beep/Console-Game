@@ -1,3 +1,4 @@
+import { explorer } from '../shared/mascot';
 import { balloons, scenery, sparks } from '../shared/course';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -7,7 +8,7 @@ import {
   Player,
 } from '../shared/types';
 import {
-  buildArmoredRunnerMesh,
+
   createBrushedSteelPBR,
   createStoneMasonryPBR,
   createStudioScene,
@@ -36,7 +37,7 @@ interface BridgeRunner {
   stars: number;
   stunTimer: number;
   mesh: THREE.Group;
-  legs: [THREE.Mesh, THREE.Mesh];
+  pose: ReturnType<typeof explorer>['pose'];
 }
 
 interface HammerPendulum {
@@ -51,23 +52,6 @@ const TOTAL_STAGES = 3;
 const BRIDGE_HALF_W = 4.6;
 const BOT_NAMES = ['Knight', 'Pixie', 'Wizard', 'Spark'];
 const BOT_COLORS = ['#38BDF8', '#FB7185', '#A855F7', '#F59E0B'];
-
-function buildPartyRunnerModel(colorHex: string): {
-  group: THREE.Group;
-  legs: [THREE.Mesh, THREE.Mesh];
-} {
-  const { group, leftLeg, rightLeg } = buildArmoredRunnerMesh(colorHex);
-
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.48, 0.62, 24),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), side: THREE.DoubleSide })
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.03;
-  group.add(ring);
-
-  return { group, legs: [leftLeg, rightLeg] };
-}
 
 export function SkyBridgeGame({
   players,
@@ -270,7 +254,13 @@ export function SkyBridgeGame({
     const connected = players.filter((p) => p.connected);
     const runners: BridgeRunner[] = [];
     const addRunner = (id: string, name: string, color: string, isBot: boolean, idx: number) => {
-      const model = buildPartyRunnerModel(color);
+      const model = explorer(color,idx);
+      model.group.rotation.y=Math.PI;
+      model.group.scale.setScalar(.88);
+      const ring=new THREE.Mesh(new THREE.RingGeometry(.54,.68,32),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide}));
+      ring.rotation.x=-Math.PI/2;
+      ring.position.y=.04;
+      model.group.add(ring);
       scene.add(model.group);
       runners.push({
         id,
@@ -284,7 +274,7 @@ export function SkyBridgeGame({
         stars: 0,
         stunTimer: 0,
         mesh: model.group,
-        legs: model.legs,
+        pose: model.pose,
       });
     };
 
@@ -460,10 +450,7 @@ export function SkyBridgeGame({
         r.mesh.position.set(r.x, r.y+.085+Math.abs(Math.sin(elapsed*14+i))*.055, r.z);
         r.mesh.rotation.z = r.stunTimer > 0 ? r.stunTimer*Math.PI*2/.75 : .06*Math.sin(elapsed*14+i);
         r.mesh.rotation.x = THREE.MathUtils.clamp(r.vy*.033,-.34,.24);
-        r.mesh.getObjectByName('leftArm')!.rotation.x = -r.legs[0].rotation.x;
-        r.mesh.getObjectByName('rightArm')!.rotation.x = r.legs[0].rotation.x;
-        r.legs[0].rotation.x = Math.sin(elapsed * 14 + i) * 0.65;
-        r.legs[1].rotation.x = -Math.sin(elapsed * 14 + i) * 0.65;
+        r.pose(elapsed,1,Math.min(1,r.y*1.8),0,r.stunTimer);
 
         // Check finish line
         if (r.z <= -STAGE_LEN) {

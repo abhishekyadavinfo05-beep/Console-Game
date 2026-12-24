@@ -1,8 +1,18 @@
 # PlayCast 3D
 
-PlayCast runs 25 party games in a desktop or TV browser. One browser hosts the simulation. Phones send controls and receive prompts, personal scores and vibration events. A keyboard and mouse can take the first seat, and the lobby can fill empty places with bots.
+PlayCast runs 33 party games in a desktop or TV browser. One browser hosts the simulation. Phones send controls and receive prompts, personal scores and vibration events. A keyboard and mouse can take the first seat, and the lobby can fill empty places with bots.
 
-## Play locally
+## Play on a PC with phone controllers
+
+1. Connect the PC and phones to the same trusted Wi-Fi network.
+2. On Windows x64, extract the entire portable ZIP and double-click **Start PlayCast.cmd**. Allow access on private networks if prompted. Keep the command window open while playing. The PC opens [the console](http://localhost:3000/?mode=screen) in your browser.
+3. Scan the PC's QR code using the camera on each phone. The controller opens in the phone browser. The first phone is the party leader. Tap the pencil to choose a name, then choose a game and press **Start**. Up to eight phones can join a room. Individual games may limit the number of active competitors.
+4. Hold the joystick and press an action with another finger. On racing layouts use the steering buttons. GT Horizon and Turbo Racer have an auto gas switch. Individual games also have special layouts for aiming, drawing back a sling, placing pins, playing cards and selecting answers.
+5. To switch games from the leader's phone, tap the pause icon and **Change Game (Lobby)**. Closing the PC server ends its rooms.
+
+The QR uses the PC's private network address when you visit localhost. If several network adapters are available, choose your Wi-Fi address in **PC network**. You can also type the displayed link into a phone. Guest networks that isolate devices may block pairing. The private Cloud preview requires owner access on each device. The Windows package runs its own local room service. Use it on a trusted network and keep port 3000 private.
+
+## Run from source
 
 Use Node 22.12 or newer and Bun for the checked-in dependency lockfile. From a POSIX shell, run
 
@@ -12,7 +22,7 @@ npm run build
 npm start
 ```
 
-Open [the console](http://localhost:3000) on the host. For phones on the same network, open the console using the computer's LAN address on port 3000 **before scanning the QR code**. The code uses the host page's origin. A phone cannot reach a computer through the phone's own localhost. The preview in a private Cloud workspace requires owner access on each client.
+Open [the console](http://localhost:3000/?mode=screen) on the host computer. Use `?mode=controller` for a phone without a QR link.
 
 1. Select a game in the console. Pair each phone by scanning the QR code or opening **New Tab Pad**. The built-in phone pad also works alongside the console.
 2. Choose bot fill in the lobby. Select **Start Match** or use the leader's start button. Each game shows its controls and sends the corresponding layout to the phones.
@@ -20,10 +30,28 @@ Open [the console](http://localhost:3000) on the host. For phones on the same ne
 
 For live development, run `npm run dev`. Both commands run the Express server with the room service and WebSocket endpoint at `/ws`. The port defaults to 3000 and respects `PORT`. Rooms live in memory and end when the server restarts.
 
+### Build a portable release
+
+Use the Windows x64 `node.exe` and its license from the same official [Node.js release](https://nodejs.org/dist/v24.22.3/). After the production build, point the packaging tool at the two files and an empty output folder.
+
+```sh
+node scripts/portable.mjs /path/to/node.exe /path/to/LICENSE ../PlayCast
+```
+
+Zip the entire output directory for distribution. It includes the compiled server, built client, assets, runtime, launcher and third-party notices. On Windows, launching the extracted package requires no package manager.
+
 ## Games
 
 | Game | Play and presentation |
 | --- | --- |
+| Crown Cove | Pick up the crown, score twice a second and dash into its carrier to steal it. |
+| Snowball Valley | Aim by running toward a rival. Throw snowballs or hide behind ice forts. |
+| Orchard Rush | Follow the landing rings. Time a sprint for golden fruit and avoid falling stones. |
+| Lava Loop | Leap over the rotating beam and collect crystals between passes. |
+| Paint Stampede | Claim tiles by stepping on them. Repaint opponents' territory with a splash. |
+| Star Courier | Carry up to three stars, then return to the matching dock for a delivery bonus. |
+| Midnight Lanes | Line up shots in your own lane. Clear a rack in one or two rolls for bonus points. |
+| Wildwood Archery | Aim ahead of the moving targets to account for arrow flight time. |
 | GT Horizon | Dodge highway traffic and time nitro bursts on a sunset boulevard. Sculpted bodywork, moving wheels and exhaust effects follow the chase camera. |
 | Kart Blitz | Race three laps, collect mystery cubes and use boosts on a coastal track with painted curbs and hot-air balloons. |
 | Sky Bridge | Steer and jump past swinging padded hammers on a floating course. Win stages to earn stars. |
@@ -52,6 +80,8 @@ For live development, run `npm run dev`. Both commands run the Express server wi
 
 ## Rendering
 
+The eight new festival games use a shared perspective camera and a fixed 60 Hz simulation in `src/games/festival/`. Move or aim with the phone stick or keyboard arrows/WASD. Tap the labelled action or press Space. The explorer rig in `src/shared/mascot.ts` also animates Sky Bridge, Goal Rush and Smash Volley.
+
 The camera follows the first player in chase games. Arena games use 3D geometry and orthographic projection to keep the original gameplay plane, collision coordinates and screen input aligned. Party games retain text and menus in the interface with interactive 3D props. The controller entry point loads separately from the TV renderer.
 
 - `src/shared/threeEngine.ts` sets up the perspective scenes, procedural PBR maps, environment reflections, lighting and post-processing. `src/shared/course.ts` batches repeating scenery and reuses particle buffers.
@@ -67,13 +97,18 @@ Build and start the server first. Install a Playwright browser with `npx playwri
 npm run lint
 npm test
 npm run test:pairing
+npm run test:phone
+npm run test:festival
+npm run test:rooms
 npm run test:finish
 ```
+
+The phone test follows the advertised room link from a touch browser. It checks portrait and landscape controls, two-finger actions, cancellation, steering while boosting, a socket reconnect and a page reload without resetting the match. The festival checks run the scoring and physics rules directly. The room test sends independent commands from eight WebSockets and verifies that the remote changes hands correctly even when someone reconnects.
 
 The live test opens the lobby, joins two independent touch clients, checks phase changes, WebGL frames, keyboard input and teardown in every game, and checks distinct kick events in Goal Rush. The pairing test decodes the rendered QR and plays a turn with the built-in pad after kickoff. The completion test advances the browser clock at 30 simulation steps per second with scripted inputs and bot fill. It skips GPU drawing and checks that each game reaches results with a human seat and finite scores. Run a subset with `npm test -- goal-rush kart-blitz` or `npm run test:finish -- castle-siege`.
 
 ## Assets
 
-The new models, course layouts, surface maps and effects are procedural Three.js and Canvas work. Existing console covers remain in the project. The five new sound effects in `public/fx/` were generated with OpenAI Sound, then trimmed, faded and encoded as MP3. No third-party soundtrack is bundled with this upgrade.
+The new models, course layouts, surface maps and effects are procedural Three.js and Canvas work. The eight new WebP covers under `public/festival/` were rendered from the playable scenes. Existing console covers remain in the project. The five new sound effects in `public/fx/` were generated with OpenAI Sound, then trimmed, faded and encoded as MP3. No third-party soundtrack is bundled with this upgrade.
 
 Map outlines in `src/shared/land.json` come from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) public-domain land data at 1:110 million, distributed by [world-atlas 2.0.2](https://github.com/topojson/world-atlas) and converted to equirectangular screen coordinates. See the [distribution notice](notices/world-atlas.txt).

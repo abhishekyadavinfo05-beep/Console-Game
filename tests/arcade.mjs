@@ -46,7 +46,7 @@ try {
   const catalog = host.locator('[data-game]');
   await catalog.first().waitFor();
   const ids = await catalog.evaluateAll((items) => [...new Set(items.map((e) => e.dataset.game))]);
-  assert.equal(ids.length, 25);
+  assert.equal(ids.length, 33);
   const filter = process.argv.slice(2);
   const selected = filter.length ? filter : ids;
   const phones = [];
