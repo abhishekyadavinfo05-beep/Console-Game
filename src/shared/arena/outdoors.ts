@@ -59,7 +59,13 @@ export function stadium(s: Stage, pitch: HTMLCanvasElement) {
       }
     }
   c.restore();
-  s.floor(pitch, 0.17);
+  // Turf scatters the stadium light. Keep the glossy room reflections on
+  // the metalwork without bleaching the grass or losing the white lines.
+  const grass = s.floor(pitch, 0.12, 0.97, 0).material;
+  if (grass instanceof T.MeshStandardMaterial) {
+    grass.envMapIntensity = 0.12;
+    grass.roughnessMap = null;
+  }
   for (const side of [-1, 1]) {
     const x = 600 + side * 510,
       net = s.mat(0xd9f3ff, 0.15, 0.7, 0.35);

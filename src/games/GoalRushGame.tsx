@@ -220,16 +220,17 @@ export function GoalRushGame({
       ball.y = CANVAS_H / 2;
       ball.vx = 0;
       ball.vy = 0;
+      ball.lastTouchId = '';
       let lIdx = 0;
       let rIdx = 0;
       strikers.forEach((s) => {
         if (s.team === 'LEFT') {
-          s.x = 340;
+          s.x = 340 - Math.floor(lIdx / 2) * 124;
           s.y = CANVAS_H / 2 + (lIdx % 2 === 0 ? -75 : 75);
           s.angle = 0;
           lIdx++;
         } else {
-          s.x = 860;
+          s.x = 860 + Math.floor(rIdx / 2) * 124;
           s.y = CANVAS_H / 2 + (rIdx % 2 === 0 ? -75 : 75);
           s.angle = Math.PI;
           rIdx++;
