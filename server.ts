@@ -1,3 +1,5 @@
+import {spawn} from 'node:child_process';
+import { pairingAddresses } from './src/shared/lan.ts';
 import express from 'express';
 import http from 'http';
 import path from 'path';
@@ -5,6 +7,8 @@ import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
   AVATAR_IDS,
+  assignPartyLeader,
+  GAME_CATALOG,
   ClientWsMessage,
   GameId,
   PLAYER_PALETTE,
@@ -13,8 +17,7 @@ import {
   ServerWsMessage,
 } from './src/shared/types.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const serverRoot = typeof __dirname === 'string' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
@@ -103,17 +106,6 @@ function broadcastRoomState(room: RoomInternal) {
   }
 }
 
-function reassignLeaderIfNeeded(room: RoomInternal) {
-  const list = Array.from(room.players.values());
-  const connected = list.filter((p) => p.connected);
-  if (connected.length === 0) return;
-  const hasLeader = connected.some((p) => p.isLeader);
-  if (!hasLeader) {
-    for (const p of list) p.isLeader = false;
-    connected[0].isLeader = true;
-  }
-}
-
 function pickUnusedColor(room: RoomInternal): string {
   const used = new Set(Array.from(room.players.values()).map((p) => p.color));
   const free = PLAYER_PALETTE.find((c) => !used.has(c));
@@ -137,7 +129,7 @@ function createOrRecoverHostRoom(preferredRoomCode?: string): RoomInternal {
     hostLastPoll: Date.now(),
     hostOutbox: [],
     phase: 'LOBBY',
-    activeGame: 'astro-bumper',
+    activeGame: 'crown-cove',
     fillBots: true,
     players: new Map(),
     playerSockets: new Map(),
@@ -196,7 +188,7 @@ function joinControllerToRoom(
       name: cleanName,
       color: pickUnusedColor(room),
       avatar,
-      isLeader: Array.from(room.players.values()).filter((p) => p.connected).length === 0,
+      isLeader: false,
       ready: false,
       connected: true,
       score: 0,
@@ -204,7 +196,7 @@ function joinControllerToRoom(
     room.players.set(player.id, player);
   }
 
-  reassignLeaderIfNeeded(room);
+  assignPartyLeader(room);
   return { player, room };
 }
 
@@ -255,7 +247,7 @@ function handleHostMessage(room: RoomInternal, msg: ClientWsMessage) {
       room.players.delete(msg.playerId);
       room.playerSockets.delete(msg.playerId);
       room.playerOutboxes.delete(msg.playerId);
-      reassignLeaderIfNeeded(room);
+      assignPartyLeader(room);
       broadcastRoomState(room);
       break;
     }
@@ -264,9 +256,19 @@ function handleHostMessage(room: RoomInternal, msg: ClientWsMessage) {
 
 function handleControllerMessage(room: RoomInternal, playerId: string, msg: ClientWsMessage) {
   const player = room.players.get(playerId);
-  if (!player) return;
+  if (!player?.connected) return;
 
   switch (msg.type) {
+    case 'controller:leave': {
+      player.connected = false;
+      player.ready = false;
+      room.playerSockets.delete(playerId);
+      room.playerLastPoll.delete(playerId);
+      room.playerOutboxes.delete(playerId);
+      assignPartyLeader(room);
+      broadcastRoomState(room);
+      break;
+    }
     case 'controller:ready': {
       player.ready = msg.ready;
       broadcastRoomState(room);
@@ -296,6 +298,7 @@ function handleControllerMessage(room: RoomInternal, playerId: string, msg: Clie
     case 'controller:leader_action': {
       if (!player.isLeader) return;
       if (msg.action === 'select_game' && msg.gameId) {
+        if (room.phase !== 'LOBBY' || !GAME_CATALOG.some(g => g.id === msg.gameId)) return;
         room.activeGame = msg.gameId;
         broadcastRoomState(room);
       }
@@ -312,6 +315,11 @@ function handleControllerMessage(room: RoomInternal, playerId: string, msg: Clie
 async function startServer() {
   const app = express();
   app.use(express.json());
+  app.get('/api/pairing', (req, res) => {
+    const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
+    const direct = ['localhost', '127.0.0.1', '[::1]'].includes(req.hostname) && !req.headers['x-forwarded-for'];
+    res.set('Cache-Control', 'no-store').json({ origins: local && direct ? pairingAddresses(PORT) : [] });
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, activeRooms: rooms.size });
@@ -414,7 +422,7 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
+    const distPath = path.resolve(serverRoot, 'dist');
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
@@ -483,7 +491,7 @@ async function startServer() {
 
       if (meta.role === 'host') {
         handleHostMessage(room, msg);
-      } else if (meta.role === 'controller' && meta.playerId) {
+      } else if (meta.role === 'controller' && meta.playerId && room.playerSockets.get(meta.playerId) === ws) {
         handleControllerMessage(room, meta.playerId, msg);
       }
     });
@@ -506,6 +514,8 @@ async function startServer() {
           }
         }, 65_000);
       } else if (meta.role === 'controller' && meta.playerId) {
+        // A refreshed phone may already have replaced this socket.
+        if (room.playerSockets.get(meta.playerId) !== ws) return;
         const player = room.players.get(meta.playerId);
         if (player) {
           player.connected = false;
@@ -514,14 +524,21 @@ async function startServer() {
         if (room.playerSockets.get(meta.playerId) === ws) {
           room.playerSockets.delete(meta.playerId);
         }
-        reassignLeaderIfNeeded(room);
+        assignPartyLeader(room);
         broadcastRoomState(room);
       }
     });
   });
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`PlayCast console server listening on http://0.0.0.0:${PORT}`);
+    console.log(`PlayCast is running. Open http://localhost:${PORT} on this PC.`);
+    if (process.platform === 'win32' && process.env.PLAYCAST_LAUNCH === '1') {
+      const url = 'http://localhost:' + PORT + '/?mode=screen';
+      spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore' })
+        .on('error', () => console.log('Open the address above in your browser.'))
+        .unref();
+    }
+    for (const origin of pairingAddresses(PORT)) console.log(`Phone on the same Wi-Fi: ${origin}/?mode=controller`);
   });
 }
 

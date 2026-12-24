@@ -1,3 +1,6 @@
+import { stageFor } from '../shared/arena/stage';
+import { character, matchBall } from '../shared/arena/characters';
+import { celebration, stadium } from '../shared/arena/outdoors';
 import { useEffect, useRef, useState } from 'react';
 import {
   ControllerHudUpdate,
@@ -217,16 +220,17 @@ export function GoalRushGame({
       ball.y = CANVAS_H / 2;
       ball.vx = 0;
       ball.vy = 0;
+      ball.lastTouchId = '';
       let lIdx = 0;
       let rIdx = 0;
       strikers.forEach((s) => {
         if (s.team === 'LEFT') {
-          s.x = 340;
+          s.x = 340 - Math.floor(lIdx / 2) * 124;
           s.y = CANVAS_H / 2 + (lIdx % 2 === 0 ? -75 : 75);
           s.angle = 0;
           lIdx++;
         } else {
-          s.x = 860;
+          s.x = 860 + Math.floor(rIdx / 2) * 124;
           s.y = CANVAS_H / 2 + (rIdx % 2 === 0 ? -75 : 75);
           s.angle = Math.PI;
           rIdx++;
@@ -239,6 +243,10 @@ export function GoalRushGame({
     resetPositions();
     sound.go();
 
+    const stage = stageFor(canvasRef.current, 'sport');
+    if (stage) {
+      stadium(stage, pitchCanvas);
+    }
     const frame = (now: number) => {
       if (cancelled) return;
       const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -280,8 +288,13 @@ export function GoalRushGame({
           if (s.isBot) {
             const targetGoalX = s.team === 'LEFT' ? PITCH_X + PITCH_W : PITCH_X;
             const behindBallX = ball.x + (s.team === 'LEFT' ? -34 : 34);
-            const tx = Math.abs(s.x - ball.x) < 110 ? ball.x : behindBallX;
-            const ty = ball.y;
+            // Leave space for a closer teammate and cover the route back to goal.
+            const distance = Math.hypot(ball.x - s.x, ball.y - s.y);
+            const cover = strikers.some(other=>other.team===s.team &&
+              Math.hypot(ball.x-other.x,ball.y-other.y)+42 < distance);
+            const ownGoal = s.team==='LEFT' ? PITCH_X : PITCH_X+PITCH_W;
+            const tx = cover ? ownGoal+(ball.x-ownGoal)*.46 : distance<95 ? ball.x : behindBallX;
+            const ty = cover ? CANVAS_H*.5+(ball.y-CANVAS_H*.5)*.63 : ball.y;
             const a = Math.atan2(ty - s.y, tx - s.x);
             mx = Math.cos(a) * 0.85;
             my = Math.sin(a) * 0.85;
@@ -326,7 +339,7 @@ export function GoalRushGame({
             const ny = my / Math.max(1, mag);
             s.vx += nx * 1050 * dt;
             s.vy += ny * 1050 * dt;
-            s.angle = Math.atan2(ny, nx);
+            if (!s.isBot || !wantKick) s.angle = Math.atan2(ny, nx);
           }
 
           if (wantKick && s.kickCooldown <= 0) {
@@ -336,7 +349,9 @@ export function GoalRushGame({
             s.vy += Math.sin(s.angle) * 260;
             sound.dash();
             if (Math.hypot(ball.x - s.x, ball.y - s.y) < 62) {
-              const ka = Math.atan2(ball.y - s.y, ball.x - s.x);
+              const contactAngle = Math.atan2(ball.y - s.y, ball.x - s.x);
+              const aim = Math.atan2(Math.sin(s.angle-contactAngle),Math.cos(s.angle-contactAngle));
+              const ka = contactAngle + Math.max(-.9,Math.min(.9,aim))*.8;
               ball.vx = Math.cos(ka) * 680;
               ball.vy = Math.sin(ka) * 680;
               ball.lastTouchId = s.id;
@@ -360,10 +375,26 @@ export function GoalRushGame({
             const ny = dy / dist;
             ball.x = s.x + nx * 39;
             ball.y = s.y + ny * 39;
-            ball.vx = nx * 240 + s.vx * 0.9;
-            ball.vy = ny * 240 + s.vy * 0.9;
+            const closing = (s.vx-ball.vx)*nx + (s.vy-ball.vy)*ny;
+            if (closing > 0) {
+              ball.vx += nx*(closing*1.22+55);
+              ball.vy += ny*(closing*1.22+55);
+            }
             ball.lastTouchId = s.id;
             s.touches += 1;
+          }
+        }
+
+        for (let i=0;i<strikers.length;i++) for(let j=i+1;j<strikers.length;j++){
+          const a=strikers[i], b=strikers[j];
+          const d=Math.hypot(a.x-b.x,a.y-b.y);
+          if(d>=44)continue;
+          const dx=d ? (a.x-b.x)/d : 1, dy=d ? (a.y-b.y)/d : 0;
+          const push=(44-d)/2;
+          for(const player of [a,b]){
+            const dir=player===a ? 1 : -1;
+            player.x=Math.max(PITCH_X+22,Math.min(PITCH_X+PITCH_W-22,player.x+push*dx*dir));
+            player.y=Math.max(PITCH_Y+22,Math.min(PITCH_Y+PITCH_H-22,player.y+push*dy*dir));
           }
         }
 
@@ -460,90 +491,101 @@ export function GoalRushGame({
         }
       }
 
-      const canvas = canvasRef.current;
-      const ctx = canvas?.getContext('2d');
-      if (canvas && ctx) {
-        ctx.drawImage(pitchCanvas, 0, 0);
-
-        for (const pt of particles) {
-          ctx.globalAlpha = pt.life / pt.maxLife;
-          ctx.fillStyle = pt.color;
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-          ctx.fill();
+      if (stage) {
+        stage.begin(now);
+        strikers.forEach((p, i) => character(stage, p, i, 'striker', p.kickFlash / .22));
+        matchBall(stage, ball);
+        stage.particles(particles);
+        if (goalFreeze > 0 && bannerText.startsWith('GOAL')) {
+          celebration(stage, goalFreeze, bannerText.includes('Coral') ? 0xff5631 : 0x277fff);
         }
-        ctx.globalAlpha = 1;
+        stage.draw();
+      } else {
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext('2d');
+        if (canvas && ctx) {
+          ctx.drawImage(pitchCanvas, 0, 0);
 
-        // Strikers
-        for (const s of strikers) {
-          ctx.save();
-          ctx.translate(s.x, s.y);
-
-          if (s.kickFlash > 0) {
-            ctx.strokeStyle = '#FBBF24';
-            ctx.lineWidth = 3;
+          for (const pt of particles) {
+            ctx.globalAlpha = pt.life / pt.maxLife;
+            ctx.fillStyle = pt.color;
             ctx.beginPath();
-            ctx.arc(0, 0, 29, 0, Math.PI * 2);
-            ctx.stroke();
+            ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+
+          // Strikers
+          for (const s of strikers) {
+            ctx.save();
+            ctx.translate(s.x, s.y);
+
+            if (s.kickFlash > 0) {
+              ctx.strokeStyle = '#FBBF24';
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.arc(0, 0, 29, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            ctx.fillStyle = 'rgba(0,0,0,0.42)';
+            ctx.beginPath();
+            ctx.arc(0, 6, 22, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = s.team === 'LEFT' ? '#FF5A36' : '#3B82F6';
+            ctx.beginPath();
+            ctx.arc(0, 0, 22, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = s.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, 15, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.save();
+            ctx.rotate(s.angle);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.moveTo(19, 0);
+            ctx.lineTo(10, -5);
+            ctx.lineTo(10, 5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#F8FAFC';
+            ctx.fillText(s.name, 0, -28);
+            ctx.restore();
           }
 
-          ctx.fillStyle = 'rgba(0,0,0,0.42)';
-          ctx.beginPath();
-          ctx.arc(0, 6, 22, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = s.team === 'LEFT' ? '#FF5A36' : '#3B82F6';
-          ctx.beginPath();
-          ctx.arc(0, 0, 22, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = s.color;
-          ctx.beginPath();
-          ctx.arc(0, 0, 15, 0, Math.PI * 2);
-          ctx.fill();
-
+          // Soccer Ball
           ctx.save();
-          ctx.rotate(s.angle);
+          ctx.translate(ball.x, ball.y);
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.beginPath();
+          ctx.arc(3, 6, ball.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.rotate(ball.spin);
           ctx.fillStyle = '#FFFFFF';
           ctx.beginPath();
-          ctx.moveTo(19, 0);
-          ctx.lineTo(10, -5);
-          ctx.lineTo(10, 5);
-          ctx.closePath();
+          ctx.arc(0, 0, ball.r, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
-
-          ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#F8FAFC';
-          ctx.fillText(s.name, 0, -28);
-          ctx.restore();
-        }
-
-        // Soccer Ball
-        ctx.save();
-        ctx.translate(ball.x, ball.y);
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
-        ctx.beginPath();
-        ctx.arc(3, 6, ball.r, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.rotate(ball.spin);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.arc(0, 0, ball.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#0F172A';
-        ctx.beginPath();
-        ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
-        ctx.fill();
-        for (let k = 0; k < 5; k++) {
-          const ka = (k * Math.PI * 2) / 5;
+          ctx.fillStyle = '#0F172A';
           ctx.beginPath();
-          ctx.arc(Math.cos(ka) * 11, Math.sin(ka) * 11, 3.5, 0, Math.PI * 2);
+          ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
           ctx.fill();
+          for (let k = 0; k < 5; k++) {
+            const ka = (k * Math.PI * 2) / 5;
+            ctx.beginPath();
+            ctx.arc(Math.cos(ka) * 11, Math.sin(ka) * 11, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
         }
-        ctx.restore();
       }
 
       rafId = requestAnimationFrame(frame);
@@ -551,6 +593,7 @@ export function GoalRushGame({
 
     rafId = requestAnimationFrame(frame);
     return () => {
+      stage?.dispose();
       cancelled = true;
       cancelAnimationFrame(rafId);
     };

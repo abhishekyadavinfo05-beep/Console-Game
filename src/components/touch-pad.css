@@ -1,0 +1,195 @@
+.play-pad {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(
+      ellipse at bottom left,
+      color-mix(in srgb, var(--tint) 16%, transparent),
+      transparent 64%
+    ),
+    linear-gradient(125deg, #142239, #0a0f1d 76%);
+  padding: 6px max(14px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
+  container-type: size;
+}
+.pad-heading {
+  text-align: center;
+  line-height: 1.32;
+  padding-top: 1cqh;
+  pointer-events: none;
+}
+.pad-heading strong {
+  display: block;
+  font-size: clamp(14px, 6cqh, 22px);
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+.pad-heading span {
+  color: #c5d2e4;
+  font-size: clamp(11px, 4.2cqh, 14px);
+}
+.pad-meter {
+  margin: 6px auto 0;
+  width: min(200px, 50%);
+  height: 5px;
+  border-radius: 9px;
+  background: #253046;
+  overflow: hidden;
+}
+.pad-meter i {
+  display: block;
+  background: var(--tint);
+  height: 100%;
+  transition: width 0.12s linear;
+}
+.pad-hands {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4cqw;
+  flex: 1;
+  min-height: 0;
+}
+.pad-hands > * {
+  width: min(39cqw, 59cqh);
+  aspect-ratio: 1;
+}
+.pad-key,
+.pad-thumb,
+.pad-stick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.pad-key {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  gap: 3px;
+  background: linear-gradient(
+    158deg,
+    color-mix(in srgb, var(--tint) 71%, white),
+    var(--tint) 38%,
+    color-mix(in srgb, var(--tint) 65%, black)
+  );
+  border: 2px solid #ffffff78;
+  box-shadow:
+    inset 0 -5px 0 #0003,
+    0 6px 0 #02050e,
+    0 0 30px color-mix(in srgb, var(--tint) 26%, transparent);
+  font-weight: 900;
+  font-size: clamp(11px, min(4cqw, 6cqh), 24px);
+  letter-spacing: 0.05em;
+  text-shadow: 0 2px 4px #0008;
+  touch-action: none;
+}
+.pad-key[aria-pressed='true'] {
+  transform: translateY(4px) scale(0.965);
+  filter: brightness(1.25);
+  box-shadow:
+    0 2px 0 #030712,
+    inset 0 4px 16px #0005;
+}
+.pad-key svg {
+  height: 32%;
+  width: 36%;
+  stroke-width: 2.5;
+  filter: drop-shadow(0 2px 2px #0004);
+}
+.pad-arrows,
+.pad-actions {
+  display: grid;
+  gap: 10px;
+}
+.pad-arrows,
+.pad-actions[data-count='2'] {
+  grid-template-columns: 1fr 1fr;
+  width: min(43cqw, 66cqh);
+  aspect-ratio: 1.7;
+}
+.pad-arrows .pad-key {
+  border-radius: 27%;
+  background: linear-gradient(155deg, #435472, #1d2942);
+  border-color: #7186a9;
+}
+.pad-actions[data-count='4'] {
+  grid-template-columns: 1fr 1fr;
+}
+.pad-actions:not([data-count='1']) .pad-key {
+  font-size: clamp(10px, 3.8cqh, 15px);
+}
+.pad-actions .pad-key:nth-child(even) {
+  --tint: #596dee;
+}
+.pad-stick {
+  position: relative;
+  border: 2px solid #46607f;
+  background: radial-gradient(#101727 43%, #213455);
+  box-shadow:
+    inset 0 5px 16px #0009,
+    0 2px 1px #ffffff18;
+}
+.pad-stick svg {
+  position: absolute;
+  width: 12%;
+  height: 12%;
+  color: #9bafc6;
+  pointer-events: none;
+}
+.pad-stick svg:nth-child(1) {
+  left: 6%;
+}
+.pad-stick svg:nth-child(2) {
+  top: 6%;
+}
+.pad-stick svg:nth-child(3) {
+  right: 6%;
+}
+.pad-stick svg:nth-child(4) {
+  bottom: 6%;
+}
+.pad-thumb {
+  width: 37%;
+  height: 37%;
+  pointer-events: none;
+  background: radial-gradient(circle at 35% 20%, color-mix(in srgb, var(--tint) 58%, white), var(--tint) 60%);
+  box-shadow:
+    inset 0 -4px 0 #0003,
+    0 4px 14px #0009;
+  border: 2px solid #fffa;
+}
+.pad-bottom {
+  display: flex;
+  justify-content: space-between;
+  color: #b8c8df;
+  align-items: center;
+  font-size: 12px;
+  gap: 12px;
+}
+.pad-bottom label {
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: #ffffff10;
+  color: white;
+}
+@container (aspect-ratio < 4/5) {
+  .pad-hands {
+    flex-direction: column;
+    justify-content: space-evenly;
+    padding: 0;
+  }
+  .pad-hands > * {
+    width: min(67cqw, 36cqh);
+  }
+  .pad-arrows,
+  .pad-actions[data-count='2'] {
+    width: min(90cqw, 47cqh);
+  }
+  .pad-key {
+    font-size: clamp(14px, 4cqw, 23px);
+  }
+}

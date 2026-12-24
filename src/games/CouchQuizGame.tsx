@@ -1,3 +1,4 @@
+import { PartyStage } from '../shared/arena/PartyStage';
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Clock, Sparkles, XCircle } from 'lucide-react';
 import {
@@ -489,6 +490,11 @@ export function CouchQuizGame({
         </h2>
       </div>
 
+      <PartyStage kind="quiz" round={qIndex+stage} interactive={stage==='ASK'} items={currentQ.options.map((title,i)=>({
+        title,label:OPTION_KEYS[i]+' · '+(i+1),color:OPTION_COLORS[i],
+        raised:stage==='REVEAL'&&i===currentQ.correctIndex,dim:stage==='REVEAL'&&i!==currentQ.correctIndex,
+        detail:stage==='REVEAL'?roster.filter(p=>p.choice===i).map(p=>p.name).join(', '):undefined
+      }))}>
       {/* 4 Answer Options Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {currentQ.options.map((opt, idx) => {
@@ -541,6 +547,7 @@ export function CouchQuizGame({
         })}
       </div>
 
+      </PartyStage>
       {/* Player Status & Live Scoreboard */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
         {sortedStandings.map((p) => (

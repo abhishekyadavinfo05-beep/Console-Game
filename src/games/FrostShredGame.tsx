@@ -1,3 +1,4 @@
+import { scenery, sparks, contact } from '../shared/course';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
@@ -283,6 +284,14 @@ export function FrostShredGame({
     ground.receiveShadow = true;
     scene.add(ground);
 
+    const range = scenery(scene);
+    const powder = sparks(scene);
+    for(const side of [-1,1]) for(let i=0;i<17;i++){
+      const x=side*(46+(i%4)*14), z=-10-i*11, h=25+((i*17)%39);
+      range.put('tip',i%2?0x626a9c:0x9ea4ca,x,h*.32,z,56,h,48,i);
+      range.put('tip',0xf2faff,x,h*.655,z,19,h*.35,17,i);
+    }
+    range.finish(false);
     // Side Alpine Safety Nets / Orange Snow Fences
     const fenceMat = new THREE.MeshStandardMaterial({
       color: 0xea580c,
@@ -510,6 +519,7 @@ export function FrostShredGame({
 
     sound.tick();
 
+    const shadows = riders.map(()=>contact(scene,.68,1.23));
     const stopLoop = startLoop((dt, elapsed) => {
       if (finishedAll) return;
 
@@ -662,7 +672,7 @@ export function FrostShredGame({
       const baseZ = camHero.z;
 
       // Scroll Snow Texture + bump/roughness maps seamlessly
-      const snowOffsetY = -(baseZ * 0.045) % 1;
+      const snowOffsetY = (baseZ * snowTex.repeat.y/320) % 1;
       snowTex.offset.y = snowOffsetY;
       snowPBR.bumpMap.offset.y = snowOffsetY;
       snowPBR.roughnessMap.offset.y = snowOffsetY;
@@ -673,6 +683,14 @@ export function FrostShredGame({
         r.mesh.position.set(r.x, r.airY, relZ);
         r.mesh.visible = relZ < 24 && relZ > -220;
       }
+
+      riders.forEach((r,i) => {
+        shadows[i].position.set(r.x,.03,baseZ-r.z);
+        shadows[i].material.opacity=.36/(1+.4*r.airY);
+        if(r.airY<.04 && r.speed>6 && Math.abs(baseZ-r.z)<28)
+          powder.emit(r.x,.15,baseZ-r.z+.55,0xdef9ff,2,.087,2.8);
+      });
+      powder.update(dt,dt*camHero.speed);
 
       // Position Props in Camera-Relative Space
       for (const pr of props) {
@@ -726,11 +744,12 @@ export function FrostShredGame({
 
       // Smooth 3D Chase Camera + Speed FOV
       const targetCamX = camHero.x * 0.62;
-      const targetCamY = 4.6 + camHero.airY * 0.65;
+      const targetCamY = 3.65 + camHero.airY * 0.65;
       camera.position.x = THREE.MathUtils.damp(camera.position.x, targetCamX, 8, dt);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, targetCamY, 7, dt);
-      camera.position.z = 11.2;
-      camera.lookAt(camHero.x * 0.45, 1.4 + camHero.airY * 0.5, -18);
+      camera.position.z = 8.35;
+      camera.lookAt(camHero.x * 0.45, 1.4 + camHero.airY * 0.5, -13);
+      camera.rotateZ(camHero.mesh.rotation.z*.073);
 
       const targetFov = camHero.boostTimer > 0 ? 75 : 64;
       if (Math.abs(camera.fov - targetFov) > 0.1) {

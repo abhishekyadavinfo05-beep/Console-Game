@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @layer base {
   :root {
@@ -9,12 +9,16 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #0E1117;
-    color: #F0F4F8;
+    background-color: #0e1117;
+    color: #f0f4f8;
     overscroll-behavior: none;
   }
 
-  h1, h2, h3, h4, .font-display {
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
     font-family: var(--font-display);
   }
 
@@ -35,5 +39,46 @@
   * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+.phone-controller > header {
+  padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+}
+.phone-controller[data-controller-phase='PLAYING'] > main:not(.play-pad) {
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+@media (max-height: 490px) and (orientation: landscape) {
+  .phone-controller[data-controller-game='couch-quiz'] main > .grid,
+  .phone-controller[data-controller-game='bluff-cards'] main > .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .phone-controller[data-controller-phase='LOBBY'] > main {
+    max-width: 740px;
+  }
+}
+
+/* Fit the arena below the console controls even on a wide laptop. */
+[data-screen-phase='PLAYING'] > main {
+  max-width: none;
+  padding-block: 12px;
+}
+[data-screen-phase='PLAYING'] > header > div {
+  height: 48px;
+}
+.console-match {
+  width: 100%;
+  max-width: max(580px, calc((100dvh - 138px) * 16 / 9));
+  margin-inline: auto;
+}
+@media (display-mode: fullscreen) {
+  [data-screen-phase='PLAYING'] > main {
+    padding-block: 6px;
+  }
+  .console-match {
+    gap: 6px;
+    max-width: max(580px, calc((100dvh - 110px) * 16 / 9));
   }
 }

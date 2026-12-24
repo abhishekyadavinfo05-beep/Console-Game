@@ -1,3 +1,5 @@
+import { stageFor } from '../shared/arena/stage';
+import { grid, hockey } from '../shared/arena/tables';
 import { useEffect, useRef } from 'react';
 import {
   ControllerHudUpdate,
@@ -152,6 +154,10 @@ export function PuckClashGame({
       puck.vy = (Math.random() - 0.5) * 200;
     };
 
+    const stage = stageFor(canvasRef.current, 'night');
+    if (stage) {
+      grid(stage, 40);
+    }
     const frame = (now: number) => {
       if (finished) return;
       const dt = Math.min(0.04, (now - lastTime) / 1000);
@@ -304,70 +310,76 @@ export function PuckClashGame({
         }
       }
 
-      // RENDER NEON PUCK ARENA
-      ctx.fillStyle = '#070E18';
-      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      if (stage) {
+        stage.begin(now);
+        hockey(stage, strikers, puck, bumpers);
+        stage.draw();
+      } else {
+        // RENDER NEON PUCK ARENA
+        ctx.fillStyle = '#070E18';
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-      ctx.fillStyle = '#0C1A2B';
-      ctx.beginPath();
-      ctx.roundRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h, 28);
-      ctx.fill();
-      ctx.strokeStyle = '#06B6D4';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-
-      // Center line & circle
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(CANVAS_W / 2, ARENA.y);
-      ctx.lineTo(CANVAS_W / 2, ARENA.y + ARENA.h);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(CANVAS_W / 2, CANVAS_H / 2, 75, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Goals
-      ctx.fillStyle = '#FF5A36';
-      ctx.fillRect(ARENA.x - 10, GOAL_TOP, 14, GOAL_BOTTOM - GOAL_TOP);
-      ctx.fillStyle = '#3B82F6';
-      ctx.fillRect(ARENA.x + ARENA.w - 4, GOAL_TOP, 14, GOAL_BOTTOM - GOAL_TOP);
-
-      // Center Bumpers
-      for (const b of bumpers) {
-        ctx.fillStyle = '#1E293B';
+        ctx.fillStyle = '#0C1A2B';
         ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.roundRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h, 28);
         ctx.fill();
-        ctx.strokeStyle = '#F59E0B';
-        ctx.lineWidth = 5;
-        ctx.stroke();
-      }
-
-      // Strikers
-      for (const s of strikers) {
-        ctx.fillStyle = s.color;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, 24, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = s.team === 'LEFT' ? '#FF5A36' : '#3B82F6';
+        ctx.strokeStyle = '#06B6D4';
         ctx.lineWidth = 4;
         ctx.stroke();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = '700 12px Outfit, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(s.name, s.x, s.y - 31);
-      }
 
-      // Puck
-      ctx.save();
-      ctx.shadowColor = '#FACC15';
-      ctx.shadowBlur = 16;
-      ctx.fillStyle = '#FDE047';
-      ctx.beginPath();
-      ctx.arc(puck.x, puck.y, puck.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+        // Center line & circle
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(CANVAS_W / 2, ARENA.y);
+        ctx.lineTo(CANVAS_W / 2, ARENA.y + ARENA.h);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(CANVAS_W / 2, CANVAS_H / 2, 75, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Goals
+        ctx.fillStyle = '#FF5A36';
+        ctx.fillRect(ARENA.x - 10, GOAL_TOP, 14, GOAL_BOTTOM - GOAL_TOP);
+        ctx.fillStyle = '#3B82F6';
+        ctx.fillRect(ARENA.x + ARENA.w - 4, GOAL_TOP, 14, GOAL_BOTTOM - GOAL_TOP);
+
+        // Center Bumpers
+        for (const b of bumpers) {
+          ctx.fillStyle = '#1E293B';
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#F59E0B';
+          ctx.lineWidth = 5;
+          ctx.stroke();
+        }
+
+        // Strikers
+        for (const s of strikers) {
+          ctx.fillStyle = s.color;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, 24, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = s.team === 'LEFT' ? '#FF5A36' : '#3B82F6';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '700 12px Outfit, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(s.name, s.x, s.y - 31);
+        }
+
+        // Puck
+        ctx.save();
+        ctx.shadowColor = '#FACC15';
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = '#FDE047';
+        ctx.beginPath();
+        ctx.arc(puck.x, puck.y, puck.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
       // Header Scoreboard
       ctx.fillStyle = '#FFFFFF';
@@ -419,6 +431,7 @@ export function PuckClashGame({
 
     rafId = requestAnimationFrame(frame);
     return () => {
+      stage?.dispose();
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

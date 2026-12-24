@@ -1,4 +1,6 @@
+import { challengeCatalog, type ChallengeId } from './festival';
 export type GameId =
+  | ChallengeId
   | 'combat-racer'
   | 'sky-bridge'
   | 'monster-factory'
@@ -46,6 +48,7 @@ export interface GameCatalogItem {
 }
 
 export const GAME_CATALOG: GameCatalogItem[] = [
+  ...challengeCatalog,
   {
     id: 'combat-racer',
     genre: 'Racing',
@@ -66,7 +69,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     title: 'Sky Bridge 3D',
     subtitle: 'Cloudtop Hammer Gauntlet',
     description:
-      'Sprint with armored 3D sky-runners across weathered stone sky bridges above sunlit clouds, dodge swinging steel pendulums, and reach the citadel first!',
+      'Race across a floating obstacle course, leap over swinging hammers and reach the sky castle first!',
     playersRange: '1–8 Players',
     duration: '3 Stages',
     controllerStyle: 'Swipe Horizontal & Jump',
@@ -99,6 +102,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: 'Best of 5',
     controllerStyle: 'Touch Slingshot Aim',
     accentColor: '#10B981',
+    is3D: true,
     coverImage: '/src/assets/images/game_castle_siege_1797430356206.jpg',
   },
   {
@@ -168,6 +172,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: '10 Questions',
     controllerStyle: '4-Choice Quiz Pad',
     accentColor: '#A855F7',
+    is3D: true,
     coverImage: '/src/assets/images/game_couch_quiz_show_1797404716677.jpg',
   },
   {
@@ -181,6 +186,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: '6 Landmarks',
     controllerStyle: 'Touch World Map Pin',
     accentColor: '#3B82F6',
+    is3D: true,
     coverImage: '/src/assets/images/game_map_pin_quiz_1797404716122.jpg',
   },
   {
@@ -194,6 +200,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: '75s Dinner Rush',
     controllerStyle: 'Analog Stick + Cook/Serve',
     accentColor: '#FB923C',
+    is3D: true,
     coverImage: '/src/assets/images/game_kitchen_rush_3d_1797404716499.jpg',
   },
   {
@@ -207,6 +214,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: '5 Rounds',
     controllerStyle: 'Private Card Hand',
     accentColor: '#EC4899',
+    is3D: true,
   },
   {
     id: 'puck-clash',
@@ -219,6 +227,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: '70s Match',
     controllerStyle: 'Analog Stick + Dash Shot',
     accentColor: '#06B6D4',
+    is3D: true,
   },
   {
     id: 'astro-bumper',
@@ -245,6 +254,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: '75s Blitz',
     controllerStyle: 'Stick + Cannon Fire',
     accentColor: '#EAB308',
+    is3D: true,
     coverImage: '/src/assets/images/game_sky_strike_1797400166698.jpg',
   },
   {
@@ -253,11 +263,12 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     title: 'Tower Brawl',
     subtitle: 'Platform Smash Fighter',
     description:
-      'Battle across floating sky platforms! Double-jump, dash-strike rivals off the ledges, and be the last fighter standing.',
+      'Battle among the battlements of a castle at dusk! Double-jump, dash-strike rivals off the ledges, and be the last fighter standing.',
     playersRange: '1–8 Players',
     duration: '3-Stock Brawl',
     controllerStyle: 'Move + Jump & Smash',
     accentColor: '#EF4444',
+    is3D: true,
     coverImage: '/src/assets/images/game_tower_brawl_1797430358134.jpg',
   },
   {
@@ -271,6 +282,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: '75s Match',
     controllerStyle: 'Analog Stick + Kick',
     accentColor: '#10B981',
+    is3D: true,
     coverImage: '/src/assets/images/game_goal_rush_1797401127914.jpg',
   },
   {
@@ -298,6 +310,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: 'Best of 3',
     controllerStyle: '4-Way D-Pad',
     accentColor: '#06B6D4',
+    is3D: true,
   },
   {
     id: 'beat-drop',
@@ -310,6 +323,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: '55s Track',
     controllerStyle: '4-Lane Rhythm Pad',
     accentColor: '#EC4899',
+    is3D: true,
   },
   {
     id: 'meteor-dodge',
@@ -322,6 +336,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: 'Survival Waves',
     controllerStyle: 'Analog Stick + Phase Jump',
     accentColor: '#F97316',
+    is3D: true,
     coverImage: '/src/assets/images/game_meteor_dodge_1797400165681.jpg',
   },
   {
@@ -335,6 +350,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: '55s Heist',
     controllerStyle: 'Analog Stick + Phase Dash',
     accentColor: '#06B6D4',
+    is3D: true,
     coverImage: '/src/assets/images/game_laser_maze_1797401129614.jpg',
   },
   {
@@ -348,6 +364,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: '3 Laps',
     controllerStyle: 'Steer + Nitro Pedal',
     accentColor: '#3B82F6',
+    is3D: true,
     coverImage: '/src/assets/images/game_turbo_racer_1797399113552.jpg',
   },
   {
@@ -356,11 +373,12 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     title: 'Smash Volley',
     subtitle: 'Cyber Court Spike',
     description:
-      'Leap and spike an electric energy ball over the holographic net! Keep the ball alive and smash winners into your opponent’s court.',
+      'Leap and spike the ball over the net on a beach court! Keep the ball alive and smash winners into your opponent’s court.',
     playersRange: '1–8 Players',
     duration: 'First to 7 Pts',
     controllerStyle: 'Steer + Jump Spike',
     accentColor: '#8B5CF6',
+    is3D: true,
     coverImage: '/src/assets/images/game_smash_volley_1797401122749.jpg',
   },
   {
@@ -374,6 +392,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: '8 Rapid Rounds',
     controllerStyle: '4-Button Arcade Pad',
     accentColor: '#10B981',
+    is3D: true,
     coverImage: '/src/assets/images/game_neon_reflex_1797399113366.jpg',
   },
 ];
@@ -409,6 +428,14 @@ export interface Player {
   ready: boolean;
   connected: boolean;
   score: number;
+}
+
+// A disconnected leader must yield the remote, including when the room
+// becomes empty and a new group joins before the old player reconnects.
+export function assignPartyLeader(room: { players: Map<string, Player> }) {
+  const players = [...room.players.values()];
+  const leader = players.find((p) => p.connected && p.isLeader) ?? players.find((p) => p.connected);
+  for (const p of players) p.isLeader = p === leader;
 }
 
 export interface RoomPublicState {
@@ -502,6 +529,7 @@ export type ClientWsMessage =
   | { type: 'host:vibrate'; targetPlayerId: string; pattern: number | number[] }
   | { type: 'host:kick_player'; playerId: string }
   | { type: 'controller:join'; roomCode: string; name: string; avatar?: AvatarId; playerId?: string }
+  | { type: 'controller:leave' }
   | { type: 'controller:ready'; ready: boolean }
   | { type: 'controller:update_profile'; name?: string; avatar?: AvatarId; color?: string }
   | { type: 'controller:input'; input: ControllerInputPayload }

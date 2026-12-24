@@ -1,3 +1,4 @@
+import { scenery, sparks } from '../shared/course';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
@@ -255,7 +256,7 @@ export function CombatRacerGame({
     for (let i = 0; i < cliffCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const cz = -i * 28 + 30;
-      const cx = side * (22 + (i % 5) * 4.5);
+      const cx = side * (31 + (i % 5) * 4.5);
       const sy = 10 + (i % 4) * 7.5;
       dummy.position.set(cx, sy * 0.45, cz);
       dummy.scale.set(11 + (i % 3) * 4, sy, 15 + (i % 4) * 3);
@@ -270,6 +271,23 @@ export function CombatRacerGame({
     cliffs.frustumCulled = false;
     scene.add(cliffs);
 
+    const debris = sparks(scene,12);
+    const canyon = scenery(scene);
+    for (const side of [-1,1]) for(let i=0;i<160;i++) {
+      const x=side*(ROAD_HALF_W+2.2), z=12-i*21;
+      canyon.put('pole',0x583c38,x,2.2,z,.18,4.4,.18);
+      canyon.put('block',0xf89d11,x,3.6,z,1.2,1.4,.2);
+      for(let j=-1;j<=1;j++) canyon.put('block',0x27202e,x+j*.32,3.6,z+.12,.14,1.15,.1,0,.3);
+      const h=3+i%4*1.5;
+      canyon.put('rock',0xc76331,x*1.35,0,z-9,5,h,6,i);
+      canyon.put('rock',0x85493e,x*1.46,h*.42,z-10,5,h*.54,4,i);
+      if(i%3===0) {
+        canyon.put('pole',0x386049,x*1.23,1.8,z-3,.61,3.9,.61);
+        canyon.put('pole',0x386049,x*1.23+.55,1.76,z-3,.36,1.3,.36,0,Math.PI/2);
+        canyon.put('pole',0x386049,x*1.23+1,2.3,z-3,.36,1.4,.36);
+      }
+    }
+    canyon.finish(false);
     // Overhead Highway Gantry Arches
     for (let g = 0; g < 16; g++) {
       const gz = -g * 220 - 140;
@@ -375,6 +393,7 @@ export function CombatRacerGame({
       core.scale.setScalar(0.52);
       m.add(core);
       scene.add(m);
+      debris.emit(x,y,z,0xffac28,32,.19,11);
       explosions.push({ mesh: m, age: 0 });
       sound.impact();
     };
@@ -607,6 +626,9 @@ export function CombatRacerGame({
         ex.mesh.scale.setScalar(sc);
         (ex.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - ex.age * 2.1);
         if (ex.age > 0.48) {
+          ex.mesh.traverse(part => {
+            if (part instanceof THREE.Mesh) part.material.dispose();
+          });
           scene.remove(ex.mesh);
           explosions.splice(ei, 1);
         }
@@ -614,10 +636,14 @@ export function CombatRacerGame({
 
       // Camera tracks lead human player
       const lead = cars.find((c) => !c.isBot) ?? cars[0];
-      camera.position.x = THREE.MathUtils.damp(camera.position.x, lead.x * 0.65, 6, dt);
-      camera.position.y = 4.15;
-      camera.position.z = lead.z + 9.2;
-      camera.lookAt(lead.x * 0.85, 1.45, lead.z - 22);
+      debris.update(dt);
+      studio.keyLight.target.position.z = lead.z-10;
+      studio.keyLight.position.z = lead.z+16;
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, lead.x * 0.88, 8, dt);
+      camera.position.y = 3.55;
+      camera.position.z = lead.z + 8.3;
+      camera.lookAt(lead.x * 0.85, 1.45, lead.z - 17);
+      camera.rotateZ(-lead.vx*.0028);
 
       const ranked = [...cars].sort((a, b) => a.z - b.z);
       const posIdx = ranked.findIndex((c) => c.id === lead.id) + 1;

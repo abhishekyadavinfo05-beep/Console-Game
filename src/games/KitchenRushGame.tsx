@@ -1,3 +1,5 @@
+import { stageFor } from '../shared/arena/stage';
+import { kitchen, cook } from '../shared/arena/tables';
 import { useEffect, useRef } from 'react';
 import {
   ControllerHudUpdate,
@@ -219,6 +221,10 @@ export function KitchenRushGame({
       }
     };
 
+    const stage = stageFor(canvasRef.current, 'warm');
+    if (stage) {
+      kitchen(stage);
+    }
     const frame = (now: number) => {
       if (finished) return;
       const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -339,145 +345,151 @@ export function KitchenRushGame({
         }
       }
 
-      // RENDER STYLIZED KITCHEN FLOOR
-      ctx.fillStyle = '#292524';
-      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      if (stage) {
+        stage.begin(now);
+        cook(stage, chefs, grills);
+        stage.draw();
+      } else {
+        // RENDER STYLIZED KITCHEN FLOOR
+        ctx.fillStyle = '#292524';
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-      // Checkerboard warm diner floor tiles
-      const tile = 56;
-      for (let y = 90; y < CANVAS_H - 50; y += tile) {
-        for (let x = 90; x < CANVAS_W - 90; x += tile) {
-          const even = ((Math.floor(x / tile) + Math.floor(y / tile)) % 2) === 0;
-          ctx.fillStyle = even ? '#FEF3C7' : '#FDE68A';
-          ctx.fillRect(x, y, tile, tile);
+        // Checkerboard warm diner floor tiles
+        const tile = 56;
+        for (let y = 90; y < CANVAS_H - 50; y += tile) {
+          for (let x = 90; x < CANVAS_W - 90; x += tile) {
+            const even = ((Math.floor(x / tile) + Math.floor(y / tile)) % 2) === 0;
+            ctx.fillStyle = even ? '#FEF3C7' : '#FDE68A';
+            ctx.fillRect(x, y, tile, tile);
+          }
         }
-      }
 
-      // Ingredient Crates (Left)
-      const drawCrate = (x: number, y: number, title: string, accent: string) => {
-        ctx.fillStyle = '#78350F';
+        // Ingredient Crates (Left)
+        const drawCrate = (x: number, y: number, title: string, accent: string) => {
+          ctx.fillStyle = '#78350F';
+          ctx.beginPath();
+          ctx.roundRect(x - 52, y - 52, 104, 104, 14);
+          ctx.fill();
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          ctx.fillStyle = accent;
+          ctx.beginPath();
+          ctx.arc(x, y - 8, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '700 12px Outfit, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(title, x, y + 36);
+        };
+        drawCrate(STATIONS.pattyCrate.x, STATIONS.pattyCrate.y, 'RAW PATTY', '#EF4444');
+        drawCrate(STATIONS.saladCrate.x, STATIONS.saladCrate.y, 'SALAD', '#22C55E');
+
+        // Center Island Grills
+        ctx.fillStyle = '#334155';
         ctx.beginPath();
-        ctx.roundRect(x - 52, y - 52, 104, 104, 14);
+        ctx.roundRect(530, 145, 140, 370, 16);
         ctx.fill();
-        ctx.strokeStyle = accent;
+        ctx.strokeStyle = '#94A3B8';
         ctx.lineWidth = 4;
         ctx.stroke();
-        ctx.fillStyle = accent;
-        ctx.beginPath();
-        ctx.arc(x, y - 8, 22, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = '700 12px Outfit, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(title, x, y + 36);
-      };
-      drawCrate(STATIONS.pattyCrate.x, STATIONS.pattyCrate.y, 'RAW PATTY', '#EF4444');
-      drawCrate(STATIONS.saladCrate.x, STATIONS.saladCrate.y, 'SALAD', '#22C55E');
 
-      // Center Island Grills
-      ctx.fillStyle = '#334155';
-      ctx.beginPath();
-      ctx.roundRect(530, 145, 140, 370, 16);
-      ctx.fill();
-      ctx.strokeStyle = '#94A3B8';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-
-      for (const g of grills) {
-        ctx.fillStyle = '#0F172A';
-        ctx.beginPath();
-        ctx.roundRect(g.x - 44, g.y - 44, 88, 88, 12);
-        ctx.fill();
-
-        if (g.state === 'COOKING') {
-          ctx.fillStyle = '#B91C1C';
+        for (const g of grills) {
+          ctx.fillStyle = '#0F172A';
           ctx.beginPath();
-          ctx.arc(g.x, g.y, 24, 0, Math.PI * 2);
+          ctx.roundRect(g.x - 44, g.y - 44, 88, 88, 12);
           ctx.fill();
-          ctx.strokeStyle = '#F59E0B';
-          ctx.lineWidth = 6;
-          ctx.beginPath();
-          ctx.arc(g.x, g.y, 35, -Math.PI / 2, -Math.PI / 2 + g.progress * Math.PI * 2);
-          ctx.stroke();
-        } else if (g.state === 'READY') {
-          ctx.fillStyle = '#F59E0B';
-          ctx.beginPath();
-          ctx.arc(g.x, g.y, 25, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#10B981';
-          ctx.font = '800 12px Outfit, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText('READY!', g.x, g.y + 42);
-        } else {
-          ctx.fillStyle = '#64748B';
-          ctx.font = '700 11px Outfit, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText('GRILL', g.x, g.y + 4);
+
+          if (g.state === 'COOKING') {
+            ctx.fillStyle = '#B91C1C';
+            ctx.beginPath();
+            ctx.arc(g.x, g.y, 24, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#F59E0B';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.arc(g.x, g.y, 35, -Math.PI / 2, -Math.PI / 2 + g.progress * Math.PI * 2);
+            ctx.stroke();
+          } else if (g.state === 'READY') {
+            ctx.fillStyle = '#F59E0B';
+            ctx.beginPath();
+            ctx.arc(g.x, g.y, 25, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#10B981';
+            ctx.font = '800 12px Outfit, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('READY!', g.x, g.y + 42);
+          } else {
+            ctx.fillStyle = '#64748B';
+            ctx.font = '700 11px Outfit, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('GRILL', g.x, g.y + 4);
+          }
         }
-      }
 
-      // Serve Window (Right)
-      ctx.fillStyle = '#0F766E';
-      ctx.beginPath();
-      ctx.roundRect(STATIONS.serveCounter.x - 54, STATIONS.serveCounter.y - 110, 108, 220, 16);
-      ctx.fill();
-      ctx.strokeStyle = '#5EEAD4';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 14px Outfit, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('SERVE', STATIONS.serveCounter.x, STATIONS.serveCounter.y - 8);
-      ctx.fillText('HERE', STATIONS.serveCounter.x, STATIONS.serveCounter.y + 12);
-
-      // Chefs
-      for (const c of chefs) {
-        ctx.save();
-        ctx.translate(c.x, c.y);
-
-        // Shadow
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        // Serve Window (Right)
+        ctx.fillStyle = '#0F766E';
         ctx.beginPath();
-        ctx.ellipse(0, 12, 24, 14, 0, 0, Math.PI * 2);
+        ctx.roundRect(STATIONS.serveCounter.x - 54, STATIONS.serveCounter.y - 110, 108, 220, 16);
         ctx.fill();
-
-        // Body + Chef Hat
-        ctx.fillStyle = c.color;
-        ctx.beginPath();
-        ctx.arc(0, 0, 23, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#5EEAD4';
+        ctx.lineWidth = 4;
         ctx.stroke();
-
         ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.arc(0, -4, 12, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.font = '800 14px Outfit, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('SERVE', STATIONS.serveCounter.x, STATIONS.serveCounter.y - 8);
+        ctx.fillText('HERE', STATIONS.serveCounter.x, STATIONS.serveCounter.y + 12);
 
-        // Held item badge in hands
-        if (c.holding !== 'NONE') {
-          const hx = Math.cos(c.facing) * 26;
-          const hy = Math.sin(c.facing) * 26;
-          ctx.fillStyle =
-            c.holding === 'RAW_PATTY'
-              ? '#EF4444'
-              : c.holding === 'COOKED_BURGER'
-              ? '#F59E0B'
-              : '#22C55E';
+        // Chefs
+        for (const c of chefs) {
+          ctx.save();
+          ctx.translate(c.x, c.y);
+
+          // Shadow
+          ctx.fillStyle = 'rgba(0,0,0,0.28)';
           ctx.beginPath();
-          ctx.arc(hx, hy, 12, 0, Math.PI * 2);
+          ctx.ellipse(0, 12, 24, 14, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Body + Chef Hat
+          ctx.fillStyle = c.color;
+          ctx.beginPath();
+          ctx.arc(0, 0, 23, 0, Math.PI * 2);
           ctx.fill();
           ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 3;
           ctx.stroke();
-        }
 
-        ctx.fillStyle = '#0F172A';
-        ctx.font = '700 12px Outfit, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(c.name, 0, -30);
-        ctx.restore();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(0, -4, 12, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Held item badge in hands
+          if (c.holding !== 'NONE') {
+            const hx = Math.cos(c.facing) * 26;
+            const hy = Math.sin(c.facing) * 26;
+            ctx.fillStyle =
+              c.holding === 'RAW_PATTY'
+                ? '#EF4444'
+                : c.holding === 'COOKED_BURGER'
+                ? '#F59E0B'
+                : '#22C55E';
+            ctx.beginPath();
+            ctx.arc(hx, hy, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = '#0F172A';
+          ctx.font = '700 12px Outfit, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(c.name, 0, -30);
+          ctx.restore();
+        }
       }
 
       // Top Order Tickets & Clock
@@ -542,6 +554,7 @@ export function KitchenRushGame({
 
     rafId = requestAnimationFrame(frame);
     return () => {
+      stage?.dispose();
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

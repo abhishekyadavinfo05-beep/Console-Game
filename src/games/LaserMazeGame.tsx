@@ -1,3 +1,6 @@
+import { stageFor } from '../shared/arena/stage';
+import { gems, vault, rails } from '../shared/arena/arcade';
+import { character } from '../shared/arena/characters';
 import { useEffect, useRef, useState } from 'react';
 import {
   ControllerHudUpdate,
@@ -202,6 +205,11 @@ export function LaserMazeGame({
 
     sound.go();
 
+    const stage = stageFor(canvasRef.current, 'night');
+    if (stage) {
+      stage.floor(vaultCanvas, .3, .52, .35);
+      rails(stage, PAD);
+    }
     const frame = (now: number) => {
       if (cancelled) return;
       const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -391,72 +399,82 @@ export function LaserMazeGame({
         }
       }
 
-      const canvas = canvasRef.current;
-      const ctx = canvas?.getContext('2d');
-      if (canvas && ctx) {
-        ctx.drawImage(vaultCanvas, 0, 0);
+      if (stage) {
+        stage.begin(now);
+        gems(stage, diamonds, 0x34e5ff);
+        vault(stage, beams);
+        agents.forEach((p,i) => {
+          if (p.alive) character(stage, p, i, 'pilot', p.dashTimer>0 ? 1 : 0, 0, .78);
+        });
+        stage.draw();
+      } else {
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext('2d');
+        if (canvas && ctx) {
+          ctx.drawImage(vaultCanvas, 0, 0);
 
-        for (const d of diamonds) {
-          ctx.save();
-          ctx.translate(d.x, d.y);
-          ctx.fillStyle = '#22D3EE';
-          ctx.beginPath();
-          ctx.moveTo(0, -12);
-          ctx.lineTo(11, 0);
-          ctx.lineTo(0, 12);
-          ctx.lineTo(-11, 0);
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = '#ECFEFF';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        for (const b of beams) {
-          ctx.save();
-          if (b.warnTimer > 0) {
-            ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
-            ctx.lineWidth = 3;
-            ctx.setLineDash([10, 10]);
-          } else {
-            ctx.strokeStyle = '#EF4444';
-            ctx.shadowColor = '#EF4444';
-            ctx.shadowBlur = 14;
-            ctx.lineWidth = 7;
-          }
-          ctx.beginPath();
-          ctx.moveTo(b.x1, b.y1);
-          ctx.lineTo(b.x2, b.y2);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        for (const a of agents) {
-          if (!a.alive) continue;
-          ctx.save();
-          ctx.translate(a.x, a.y);
-          if (a.dashTimer > 0) {
-            ctx.strokeStyle = '#22D3EE';
-            ctx.lineWidth = 3;
+          for (const d of diamonds) {
+            ctx.save();
+            ctx.translate(d.x, d.y);
+            ctx.fillStyle = '#22D3EE';
             ctx.beginPath();
-            ctx.arc(0, 0, 22, 0, Math.PI * 2);
+            ctx.moveTo(0, -12);
+            ctx.lineTo(11, 0);
+            ctx.lineTo(0, 12);
+            ctx.lineTo(-11, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#ECFEFF';
+            ctx.lineWidth = 2;
             ctx.stroke();
+            ctx.restore();
           }
-          ctx.fillStyle = a.color;
-          ctx.beginPath();
-          ctx.arc(0, 0, 16, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#0F172A';
-          ctx.beginPath();
-          ctx.arc(Math.cos(a.angle) * 6, Math.sin(a.angle) * 6, 5, 0, Math.PI * 2);
-          ctx.fill();
 
-          ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#F8FAFC';
-          ctx.fillText(a.name, 0, -22);
-          ctx.restore();
+          for (const b of beams) {
+            ctx.save();
+            if (b.warnTimer > 0) {
+              ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+              ctx.lineWidth = 3;
+              ctx.setLineDash([10, 10]);
+            } else {
+              ctx.strokeStyle = '#EF4444';
+              ctx.shadowColor = '#EF4444';
+              ctx.shadowBlur = 14;
+              ctx.lineWidth = 7;
+            }
+            ctx.beginPath();
+            ctx.moveTo(b.x1, b.y1);
+            ctx.lineTo(b.x2, b.y2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          for (const a of agents) {
+            if (!a.alive) continue;
+            ctx.save();
+            ctx.translate(a.x, a.y);
+            if (a.dashTimer > 0) {
+              ctx.strokeStyle = '#22D3EE';
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.arc(0, 0, 22, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            ctx.fillStyle = a.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, 16, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#0F172A';
+            ctx.beginPath();
+            ctx.arc(Math.cos(a.angle) * 6, Math.sin(a.angle) * 6, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#F8FAFC';
+            ctx.fillText(a.name, 0, -22);
+            ctx.restore();
+          }
         }
       }
 
@@ -465,6 +483,7 @@ export function LaserMazeGame({
 
     rafId = requestAnimationFrame(frame);
     return () => {
+      stage?.dispose();
       cancelled = true;
       cancelAnimationFrame(rafId);
     };

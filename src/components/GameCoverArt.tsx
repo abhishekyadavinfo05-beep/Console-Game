@@ -12,6 +12,8 @@ export function GameCoverArt({ game, broken, onError, className = '' }: GameCove
     return (
       <img
         src={game.coverImage}
+        loading="lazy"
+        decoding="async"
         alt={`${game.title} arcade cover art`}
         referrerPolicy="no-referrer"
         onError={onError}

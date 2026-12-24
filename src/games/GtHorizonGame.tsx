@@ -1,3 +1,4 @@
+import { coastalRoad, sparks } from '../shared/course';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
@@ -108,11 +109,13 @@ export function GtHorizonGame({
         hemiSky: 0xfb923c,
         hemiGround: 0x111827,
         hemiIntensity: 0.85,
-        bloomStrength: 0.42,
-        bloomThreshold: 0.82,
+        exposure: 0.92,
+        vignetteDarkness: 1.0,
+        bloomStrength: 0.15,
+        bloomThreshold: 1.12,
         skyDome: {
-          zenithColor: 0x090d1f,
-          horizonColor: 0x9a3412,
+          zenithColor: 0x262c63,
+          horizonColor: 0xd66860,
           sunColor: 0xfde047,
           sunDir: [0, 0.14, -0.99],
         },
@@ -174,13 +177,13 @@ export function GtHorizonGame({
       scene.add(rail);
     }
 
-    const gantryCount = 10;
+    const gantryCount = 4;
     const gantries: THREE.Group[] = [];
     const gantryMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.28 });
     const neonMat = new THREE.MeshStandardMaterial({
       color: 0xff5a36,
       emissive: 0xff5a36,
-      emissiveIntensity: 2.8,
+      emissiveIntensity: 1.2,
     });
     for (let i = 0; i < gantryCount; i++) {
       const g = new THREE.Group();
@@ -267,15 +270,24 @@ export function GtHorizonGame({
       });
     }
 
+    const scroll = coastalRoad(scene);
+    const spray = sparks(scene);
+    const lanes = [-5.8, -1.9, 1.9, 5.8];
+    const steering = racers.map(() => 0);
+    racers.forEach((r,i) => {
+      r.x = lanes[[1,2,0,3][i%4]];
+      r.z = -Math.floor(i/4)*6;
+    });
+    camera.position.x = racers[0].x;
     // Highway Traffic Cars
     const traffic: TrafficCar[] = [];
     const trafficColors = ['#64748B', '#E2E8F0', '#94A3B8'];
+    const fleet = trafficColors.map(tint => buildSupercarMesh(tint,{wing:false}).group);
     for (let z = 130; z < TRACK_DISTANCE - 120; z += 78) {
-      const lanes = [-5.8, -1.9, 1.9, 5.8];
       const lx = lanes[Math.floor(Math.random() * lanes.length)];
-      const m = buildSupercarModel(trafficColors[Math.floor(Math.random() * trafficColors.length)]);
-      scene.add(m.group);
-      traffic.push({ z, x: lx, speed: 34, mesh: m.group });
+      const mesh = fleet[Math.floor(Math.random()*fleet.length)].clone();
+      scene.add(mesh);
+      traffic.push({ z, x: lx, speed: 34, mesh });
     }
 
     const kb = { left: false, right: false, nitro: false };
@@ -347,7 +359,7 @@ export function GtHorizonGame({
               }
             }
             steer = THREE.MathUtils.clamp((targetX - r.x) * 0.42, -1, 1);
-            if (r.nitroEnergy > 45 && Math.random() < 0.015) wantNitro = true;
+            wantNitro = r.nitroActive ? r.nitroEnergy > 30 : r.nitroEnergy > 75 && Math.random() < dt*.18;
           } else {
             const inp = inputsRef.current[r.id];
             if (inp && inp.kind === 'steer') {
@@ -362,7 +374,10 @@ export function GtHorizonGame({
             }
           }
 
-          if (wantNitro && r.nitroEnergy > 5) {
+          steering[i] = THREE.MathUtils.damp(steering[i],steer,12,dt);
+          steer = steering[i];
+          if (wantNitro && r.nitroEnergy > (r.nitroActive ? 0 : 12)) {
+            if (!r.nitroActive && !r.isBot) sound.dash();
             r.nitroActive = true;
             r.nitroEnergy = Math.max(0, r.nitroEnergy - 32 * dt);
           } else {
@@ -379,6 +394,7 @@ export function GtHorizonGame({
           for (const tc of traffic) {
             if (Math.abs(tc.z - r.z) < 4.1 && Math.abs(tc.x - r.x) < 1.95 && r.hitTimer <= 0) {
               r.hitTimer = 0.9;
+              spray.emit(r.x,.6,racers[0].z-r.z-2,0xffb537,32,.13,8);
               r.speed *= 0.45;
               if (!r.isBot) {
                 sound.bump(1.2);
@@ -404,9 +420,22 @@ export function GtHorizonGame({
         }
       }
 
+      // Separate neighboring cars without letting a shove push a racer through the rail.
+      for (let i=0;i<racers.length;i++) for (let j=i+1;j<racers.length;j++) {
+        const a=racers[i], b=racers[j];
+        if (Math.abs(a.z-b.z)>4.3 || Math.abs(a.x-b.x)>2.34) continue;
+        const left = a.x < b.x ? a : b, right = left===a ? b : a;
+        const mid = THREE.MathUtils.clamp((a.x+b.x)/2,-6,6);
+        left.x = mid-1.17;
+        right.x = mid+1.17;
+      }
+
       const hero = racers[0];
       const baseZ = hero.z;
-      roadTex.offset.y = -(baseZ * 0.04) % 1;
+      scroll(baseZ);
+      if (hero.nitroActive) spray.emit(hero.x,.35,2.2,0x75e3ff,4,.095);
+      spray.update(dt,hero.speed*dt);
+      roadTex.offset.y = (baseZ * 14/340) % 1;
       roadPBR.bumpMap.offset.y = roadTex.offset.y;
       roadPBR.roughnessMap.offset.y = roadTex.offset.y;
 
@@ -428,10 +457,11 @@ export function GtHorizonGame({
         gantries[i].position.set(0, 0, gz);
       }
 
-      camera.position.x = THREE.MathUtils.damp(camera.position.x, hero.x * 0.65, 8, dt);
-      camera.position.y = 3.8;
-      camera.position.z = 9.5;
-      camera.lookAt(hero.x * 0.4, 1.1, -24);
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, hero.x * 0.93, 10, dt);
+      camera.position.y = 2.55 + hero.hitTimer*.08*Math.sin(elapsed*90);
+      camera.position.z = 6.85;
+      camera.lookAt(hero.x, .76, -15);
+      camera.rotateZ(steering[0]*-.028);
 
       const targetFov = hero.nitroActive ? 74 : 62;
       if (Math.abs(camera.fov - targetFov) > 0.1) {
@@ -526,7 +556,7 @@ export function GtHorizonGame({
             <div className="bg-[#0B1020]/80 border border-white/15 rounded-xl px-4 py-2.5 space-y-1">
               <div className="flex items-center justify-between gap-4 text-xs font-semibold text-amber-300">
                 <span>NITRO</span>
-                <span className="font-mono text-white tabular-nums">{hud.distPct}%</span>
+                <span className="font-mono text-white tabular-nums">{hud.nitroPct}%</span>
               </div>
               <div className="w-36 h-2 rounded-full bg-white/15 overflow-hidden">
                 <div
@@ -534,6 +564,7 @@ export function GtHorizonGame({
                   style={{ width: `${hud.nitroPct}%` }}
                 />
               </div>
+              <div className="mt-1 text-xs text-white">Race {hud.distPct}%</div>
             </div>
 
             <div className="bg-[#0B1020]/80 border border-white/15 rounded-xl px-4 py-2 text-right">

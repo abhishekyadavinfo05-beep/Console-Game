@@ -1,3 +1,5 @@
+import { ReliefMap } from '../shared/arena/PartyStage';
+import land from '../shared/land.json';
 import { useEffect, useRef, useState } from 'react';
 import { Clock, Compass, MapPin } from 'lucide-react';
 import {
@@ -27,13 +29,13 @@ interface LandmarkTarget {
 }
 
 const LANDMARKS: LandmarkTarget[] = [
-  { city: 'Paris', country: 'France', clue: 'Home of the Eiffel Tower & Louvre', x: 0.506, y: 0.28 },
-  { city: 'New York', country: 'USA', clue: 'Statue of Liberty & Times Square', x: 0.29, y: 0.33 },
-  { city: 'Tokyo', country: 'Japan', clue: 'Shibuya Crossing & Mount Fuji nearby', x: 0.855, y: 0.355 },
-  { city: 'Cairo', country: 'Egypt', clue: 'Great Pyramids of Giza on the Nile', x: 0.578, y: 0.42 },
-  { city: 'Rio de Janeiro', country: 'Brazil', clue: 'Christ the Redeemer & Copacabana', x: 0.37, y: 0.68 },
-  { city: 'Sydney', country: 'Australia', clue: 'Iconic white sails of the Opera House', x: 0.895, y: 0.74 },
-  { city: 'Mumbai', country: 'India', clue: 'Gateway of India on the Arabian Sea', x: 0.695, y: 0.48 },
+  { city: 'Paris', country: 'France', clue: 'Home of the Eiffel Tower & Louvre', x: 0.5065, y: 0.2286 },
+  { city: 'New York', country: 'USA', clue: 'Statue of Liberty & Times Square', x: 0.2944, y: 0.2738 },
+  { city: 'Tokyo', country: 'Japan', clue: 'Shibuya Crossing & Mount Fuji nearby', x: 0.888, y: 0.3018 },
+  { city: 'Cairo', country: 'Egypt', clue: 'Great Pyramids of Giza on the Nile', x: 0.5868, y: 0.333 },
+  { city: 'Rio de Janeiro', country: 'Brazil', clue: 'Christ the Redeemer & Copacabana', x: 0.3801, y: 0.6273 },
+  { city: 'Sydney', country: 'Australia', clue: 'Iconic white sails of the Opera House', x: 0.92, y: 0.688 },
+  { city: 'Mumbai', country: 'India', clue: 'Gateway of India on the Arabian Sea', x: 0.7024, y: 0.394 },
 ];
 
 interface PinPlayer {
@@ -325,22 +327,9 @@ export function MapPinGame({
             ))}
           </g>
           {/* Stylized Continents */}
-          <g fill="#1D4E5F" stroke="#38BDF8" strokeWidth="1.5" opacity="0.92">
-            {/* North America */}
-            <polygon points="105,85 275,75 330,150 285,220 225,245 160,185" />
-            {/* South America */}
-            <polygon points="270,255 365,270 405,345 350,445 305,410 280,320" />
-            {/* Europe */}
-            <polygon points="460,95 570,85 590,155 515,175 465,155" />
-            {/* Africa */}
-            <polygon points="465,190 580,195 620,275 565,395 505,365 465,260" />
-            {/* Asia */}
-            <polygon points="585,80 875,95 900,205 795,265 685,255 600,195" />
-            {/* Japan */}
-            <polygon points="845,165 872,155 866,195 842,195" />
-            {/* Australia */}
-            <polygon points="790,325 915,320 925,405 835,415 785,375" />
-          </g>
+          <g fill="#287b78" stroke="#4bd2e4" strokeWidth="0.7">
+              {land.map((points,i)=><polygon key={i} points={points}/> )}
+            </g>
 
           {/* Reveal Distance Lines */}
           {stage === 'REVEAL' &&
@@ -394,6 +383,7 @@ export function MapPinGame({
                 </div>
               )
           )}
+        <ReliefMap players={roster} target={stage==='REVEAL'?target:undefined}/>
       </div>
 
       {/* Player Status Strip */}
