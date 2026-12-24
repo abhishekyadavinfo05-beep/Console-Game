@@ -18,6 +18,7 @@ import {
   ControllerInputPayload,
   GAME_CATALOG,
   GameGenre,
+  Player,
   GameId,
   RoomPublicState,
   ServerWsMessage,
@@ -73,6 +74,8 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
   const [qrMode, setQrMode] = useState<'shared' | 'current'>('current');
 
   const inputsRef = useRef<Record<string, ControllerInputPayload>>({});
+  const keyboardPad = useRef<string | undefined>(undefined);
+  const lastSoloHud = useRef<ControllerHudUpdate | undefined>(undefined);
   const prevPlayerCountRef = useRef(0);
   const roomRef = useRef<RoomPublicState | null>(null);
   roomRef.current = room;
@@ -127,12 +130,21 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
         if (connectedCount > prevPlayerCountRef.current) {
           sound.playerJoin();
         }
+        // Drop held steering and action state when a pad goes offline.
+        for (const p of msg.room.players) {
+          if (!p.connected) {
+            delete inputsRef.current[p.id];
+            if (keyboardPad.current === p.id) delete inputsRef.current['local-kb'];
+          }
+        }
+        if (msg.room.phase !== 'PLAYING') lastSoloHud.current = undefined;
         prevPlayerCountRef.current = connectedCount;
         setRoom(msg.room);
         break;
       }
       case 'host:player_input': {
-        const existing = inputsRef.current[msg.playerId];
+        const playerId = msg.playerId === keyboardPad.current ? 'local-kb' : msg.playerId;
+        const existing = inputsRef.current[playerId];
         if (msg.input.kind === 'button' && msg.input.pressed) {
           const btn = msg.input.button;
           if (
@@ -166,12 +178,12 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
             else if (btn === 'DROP') updated.dropPending = true;
             else if (btn === 'LEFT') updated.leftPending = true;
             else if (btn === 'RIGHT') updated.rightPending = true;
-            inputsRef.current[msg.playerId] = updated;
+            inputsRef.current[playerId] = updated;
           } else {
-            inputsRef.current[msg.playerId] = msg.input;
+            inputsRef.current[playerId] = msg.input;
           }
         } else if (msg.input.kind === 'analog' || msg.input.kind === 'steer') {
-          inputsRef.current[msg.playerId] = {
+          inputsRef.current[playerId] = {
             ...msg.input,
             boostPending: existing?.boostPending,
             firePending: existing?.firePending,
@@ -184,7 +196,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
             dropPending: existing?.dropPending,
           };
         } else {
-          inputsRef.current[msg.playerId] = msg.input;
+          inputsRef.current[playerId] = msg.input;
         }
         break;
       }
@@ -193,6 +205,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
         if (!current) break;
         if (msg.action === 'start_game' || msg.action === 'play_again') {
           sound.unlock();
+          inputsRef.current = {};
           setMatchKey((k) => k + 1);
           sendRef.current({ type: 'host:set_phase', phase: 'PLAYING' });
         } else if (msg.action === 'back_lobby') {
@@ -274,6 +287,11 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
 
   const handleSendHud = useCallback(
     (hud: ControllerHudUpdate, targetPlayerId?: string) => {
+      if (!targetPlayerId || targetPlayerId === 'local-kb') lastSoloHud.current = hud;
+      if (targetPlayerId === 'local-kb') {
+        targetPlayerId = keyboardPad.current;
+        if (!targetPlayerId) return;
+      }
       send({ type: 'host:controller_hud', hud, targetPlayerId });
     },
     [send]
@@ -281,7 +299,8 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
 
   const handleVibrate = useCallback(
     (playerId: string, pattern: number | number[]) => {
-      send({ type: 'host:vibrate', targetPlayerId: playerId, pattern });
+      const targetPlayerId = playerId === 'local-kb' ? keyboardPad.current : playerId;
+      if (targetPlayerId) send({ type: 'host:vibrate', targetPlayerId, pattern });
     },
     [send]
   );
@@ -292,7 +311,8 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
       const scoreMap: Record<string, number> = {};
       for (const s of finalStandings) {
         if (!s.isBot) {
-          scoreMap[s.id] = s.points;
+          const id = s.id === 'local-kb' ? keyboardPad.current : s.id;
+          if (id) scoreMap[id] = s.points;
         }
       }
       send({ type: 'host:update_scores', scores: scoreMap });
@@ -308,6 +328,37 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
     },
     [send]
   );
+
+  // Freeze the active lineup at kickoff. Score/ready broadcasts during play
+  // otherwise tear down the game effect and reset its clock.
+  const matchPlayers = useMemo<Player[]>(() => {
+    if (room?.phase !== 'PLAYING') return [];
+    const joined = room.players.filter(player => player.connected);
+    return joined.length ? joined : [{
+      id: 'local-kb', name: 'Player 1', avatar: 'bolt', color: '#FF5A36',
+      ready: true, connected: true, score: 0, isLeader: true,
+    }];
+  }, [matchKey, room?.phase, room?.activeGame, room?.roomCode]);
+
+  // Opening the built-in pad after a solo kickoff takes over the existing
+  // keyboard seat. Replaying the latest prompt also restores turn-based games.
+  const soloPad = matchPlayers[0]?.id === 'local-kb' ? room?.players.find(p => p.connected)?.id : undefined;
+  useEffect(() => {
+    keyboardPad.current = soloPad;
+    if (soloPad && lastSoloHud.current) {
+      send({ type: 'host:controller_hud', hud: lastSoloHud.current, targetPlayerId: soloPad });
+    }
+  }, [soloPad, send]);
+
+  useEffect(() => {
+    if (room?.phase !== 'PLAYING') return;
+    const stopScroll = (e: KeyboardEvent) => {
+      if (['Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)
+        && !(e.target instanceof HTMLInputElement)) e.preventDefault();
+    };
+    window.addEventListener('keydown', stopScroll);
+    return () => window.removeEventListener('keydown', stopScroll);
+  }, [room?.phase]);
 
   const connectedPlayers = room?.players.filter((p) => p.connected) ?? [];
   const featuredNavGames = GAME_CATALOG.slice(0, 4);
@@ -701,6 +752,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                             <button
                               key={game.id}
                               type="button"
+                              data-game={game.id}
                               onClick={() => handleSelectGame(game.id)}
                               className={`text-left rounded-xl overflow-hidden border transition-all cursor-pointer ${
                                 selected
@@ -767,7 +819,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'frost-shred' && (
                     <FrostShredGame
                       key={`frost-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -778,7 +830,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'couch-quiz' && (
                     <CouchQuizGame
                       key={`quiz-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -789,7 +841,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'tower-brawl' && (
                     <TowerBrawlGame
                       key={`brawl-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -800,7 +852,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'pocket-golf' && (
                     <PocketGolfGame
                       key={`golf-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -811,7 +863,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'snake-clash' && (
                     <SnakeClashGame
                       key={`snake-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -822,7 +874,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'beat-drop' && (
                     <BeatDropGame
                       key={`beat-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -833,7 +885,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'gt-horizon' && (
                     <GtHorizonGame
                       key={`gt-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -844,7 +896,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'astro-bumper' && (
                     <AstroBumperGame
                       key={`astro-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -855,7 +907,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'sky-strike' && (
                     <SkyStrikeGame
                       key={`sky-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -866,7 +918,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'goal-rush' && (
                     <GoalRushGame
                       key={`goal-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -877,7 +929,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'meteor-dodge' && (
                     <MeteorDodgeGame
                       key={`meteor-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -888,7 +940,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'laser-maze' && (
                     <LaserMazeGame
                       key={`laser-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -899,7 +951,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'smash-volley' && (
                     <SmashVolleyGame
                       key={`volley-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -910,7 +962,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'neon-reflex' && (
                     <NeonReflexGame
                       key={`reflex-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -921,7 +973,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'turbo-racer' && (
                     <TurboRacerGame
                       key={`racer-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -932,7 +984,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'kart-blitz' && (
                     <KartBlitzGame
                       key={`kart-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -943,7 +995,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'babel-tower' && (
                     <BabelTowerGame
                       key={`babel-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -954,7 +1006,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'kitchen-rush' && (
                     <KitchenRushGame
                       key={`kitchen-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -965,7 +1017,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'map-pin' && (
                     <MapPinGame
                       key={`mappin-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -976,7 +1028,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'puck-clash' && (
                     <PuckClashGame
                       key={`puck-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -987,7 +1039,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'bluff-cards' && (
                     <BluffCardsGame
                       key={`bluff-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -998,7 +1050,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'combat-racer' && (
                     <CombatRacerGame
                       key={`combat-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -1009,7 +1061,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'sky-bridge' && (
                     <SkyBridgeGame
                       key={`skybridge-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -1020,7 +1072,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'monster-factory' && (
                     <MonsterFactoryGame
                       key={`monster-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}
@@ -1031,7 +1083,7 @@ export function BigScreenView({ onSwitchToController }: BigScreenViewProps) {
                   {room.activeGame === 'castle-siege' && (
                     <CastleSiegeGame
                       key={`siege-${matchKey}`}
-                      players={room.players}
+                      players={matchPlayers}
                       fillBots={room.fillBots}
                       inputsRef={inputsRef}
                       onSendHud={handleSendHud}

@@ -1,3 +1,5 @@
+import { stageFor } from '../shared/arena/stage';
+import { grid, trailGrid } from '../shared/arena/tables';
 import { useEffect, useRef } from 'react';
 import {
   ControllerHudUpdate,
@@ -207,6 +209,10 @@ export function SnakeClashGame({
     let lastTime = lastStep;
     let rafId = 0;
 
+    const stage = stageFor(canvasRef.current, 'night');
+    if (stage) {
+      grid(stage, CELL);
+    }
     const frame = (now: number) => {
       if (finished) return;
       const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -378,51 +384,57 @@ export function SnakeClashGame({
         }
       }
 
-      // RENDER CYBER LIGHT-CYCLE GRID
-      ctx.fillStyle = '#070B12';
-      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      if (stage) {
+        stage.begin(now);
+        trailGrid(stage, snakes, orbs, Math.min(1, (now-lastStep)/STEP_MS));
+        stage.draw();
+      } else {
+        // RENDER CYBER LIGHT-CYCLE GRID
+        ctx.fillStyle = '#070B12';
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-      ctx.strokeStyle = 'rgba(6, 182, 212, 0.08)';
-      ctx.lineWidth = 1;
-      for (let x = 0; x <= CANVAS_W; x += CELL) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, CANVAS_H);
-        ctx.stroke();
-      }
-      for (let y = 0; y <= CANVAS_H; y += CELL) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(CANVAS_W, y);
-        ctx.stroke();
-      }
-
-      // Energy Orbs
-      for (const orb of orbs) {
-        ctx.save();
-        ctx.shadowColor = '#FDE047';
-        ctx.shadowBlur = 14;
-        ctx.fillStyle = '#FACC15';
-        ctx.beginPath();
-        ctx.arc(orb.x * CELL + CELL / 2, orb.y * CELL + CELL / 2, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      // Light trails
-      for (const s of snakes) {
-        if (!s.alive) continue;
-        ctx.save();
-        ctx.shadowColor = s.color;
-        ctx.shadowBlur = 12;
-        for (let k = s.body.length - 1; k >= 0; k--) {
-          const seg = s.body[k];
-          ctx.fillStyle = k === 0 ? '#FFFFFF' : s.color;
+        ctx.strokeStyle = 'rgba(6, 182, 212, 0.08)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x <= CANVAS_W; x += CELL) {
           ctx.beginPath();
-          ctx.roundRect(seg.x * CELL + 2, seg.y * CELL + 2, CELL - 4, CELL - 4, k === 0 ? 6 : 4);
-          ctx.fill();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, CANVAS_H);
+          ctx.stroke();
         }
-        ctx.restore();
+        for (let y = 0; y <= CANVAS_H; y += CELL) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(CANVAS_W, y);
+          ctx.stroke();
+        }
+
+        // Energy Orbs
+        for (const orb of orbs) {
+          ctx.save();
+          ctx.shadowColor = '#FDE047';
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = '#FACC15';
+          ctx.beginPath();
+          ctx.arc(orb.x * CELL + CELL / 2, orb.y * CELL + CELL / 2, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Light trails
+        for (const s of snakes) {
+          if (!s.alive) continue;
+          ctx.save();
+          ctx.shadowColor = s.color;
+          ctx.shadowBlur = 12;
+          for (let k = s.body.length - 1; k >= 0; k--) {
+            const seg = s.body[k];
+            ctx.fillStyle = k === 0 ? '#FFFFFF' : s.color;
+            ctx.beginPath();
+            ctx.roundRect(seg.x * CELL + 2, seg.y * CELL + 2, CELL - 4, CELL - 4, k === 0 ? 6 : 4);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
       }
 
       // Score Header
@@ -456,6 +468,7 @@ export function SnakeClashGame({
 
     rafId = requestAnimationFrame(frame);
     return () => {
+      stage?.dispose();
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
     };

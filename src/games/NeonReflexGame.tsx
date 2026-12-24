@@ -1,3 +1,4 @@
+import { PartyStage } from '../shared/arena/PartyStage';
 import { useEffect, useRef, useState } from 'react';
 import {
   ControllerButtonId,
@@ -515,6 +516,11 @@ export function NeonReflexGame({
         )}
       </div>
 
+      <PartyStage kind="reflex" round={round+phase} interactive items={(Object.keys(BUTTON_META) as ButtonKey[]).map(key=>({
+        label:key,title:'Key '+BUTTON_META[key].keyHint,color:BUTTON_META[key].color,
+        raised:phase==='GO'&&(roundKind==='RAPID_MASH'||(roundKind==='COLOR_TARGET'&&key===targetButton)),
+        dim:phase!=='GO'||roundKind==='HOLD_TRAP'
+      }))}/>
       {/* Player Lanes */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[...participants]

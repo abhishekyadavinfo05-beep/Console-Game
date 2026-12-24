@@ -1,3 +1,6 @@
+import { stageFor } from '../shared/arena/stage';
+import { gems, barrage, traces, rails } from '../shared/arena/arcade';
+import { character } from '../shared/arena/characters';
 import { useEffect, useRef, useState } from 'react';
 import {
   ControllerHudUpdate,
@@ -258,6 +261,11 @@ export function MeteorDodgeGame({
       onGameOver(standings);
     };
 
+    const stage = stageFor(canvasRef.current, 'warm');
+    if (stage) {
+      stage.floor(bgCanvas);
+      rails(stage, DECK_PAD);
+    }
     const frame = (now: number) => {
       if (cancelled) return;
       const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -494,159 +502,171 @@ export function MeteorDodgeGame({
         }
       }
 
-      const canvas = canvasRef.current;
-      const ctx = canvas?.getContext('2d');
-      if (canvas && ctx) {
-        ctx.drawImage(bgCanvas, 0, 0);
+      if (stage) {
+        stage.begin(now);
+        gems(stage, cores, 0xffae18);
+        barrage(stage, meteors, craters);
+        traces(stage, rings);
+        runners.forEach((r,i) => {
+          if (r.alive) character(stage, r, i, 'pilot', 0, Math.sin(r.jumpTimer / .45 * Math.PI)*68, .82);
+        });
+        stage.particles(particles);
+        stage.draw();
+      } else {
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext('2d');
+        if (canvas && ctx) {
+          ctx.drawImage(bgCanvas, 0, 0);
 
-        // Scorch craters
-        for (const cr of craters) {
-          const g = ctx.createRadialGradient(cr.x, cr.y, 2, cr.x, cr.y, cr.r);
-          g.addColorStop(0, 'rgba(0,0,0,0.6)');
-          g.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(cr.x, cr.y, cr.r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Golden Energy Cores
-        for (const c of cores) {
-          ctx.save();
-          ctx.translate(c.x, c.y);
-          ctx.rotate(c.spin);
-          const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
-          glow.addColorStop(0, 'rgba(251, 191, 36, 0.55)');
-          glow.addColorStop(1, 'rgba(251, 191, 36, 0)');
-          ctx.fillStyle = glow;
-          ctx.beginPath();
-          ctx.arc(0, 0, 22, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = '#FBBF24';
-          ctx.beginPath();
-          ctx.moveTo(0, -12);
-          ctx.lineTo(10, 0);
-          ctx.lineTo(0, 12);
-          ctx.lineTo(-10, 0);
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = '#FEF3C7';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Meteor Target Warnings + Incoming Meteor Fireballs
-        for (const m of meteors) {
-          const progress = 1 - m.delay / m.maxDelay;
-          ctx.save();
-          ctx.fillStyle = `rgba(239, 68, 68, ${0.12 + progress * 0.25})`;
-          ctx.strokeStyle = '#EF4444';
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.arc(m.tx, m.ty, m.radius, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-
-          ctx.beginPath();
-          ctx.arc(m.tx, m.ty, m.radius * progress, 0, Math.PI * 2);
-          ctx.strokeStyle = '#FBBF24';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-
-          // Falling meteor streak from upper right
-          const distSky = (1 - progress) * 420;
-          const mx = m.tx + distSky * 0.45;
-          const my = m.ty - distSky;
-
-          const tailGrad = ctx.createLinearGradient(mx, my, mx + 35, my - 75);
-          tailGrad.addColorStop(0, '#F97316');
-          tailGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
-          ctx.strokeStyle = tailGrad;
-          ctx.lineWidth = 14;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(mx, my);
-          ctx.lineTo(mx + 35, my - 75);
-          ctx.stroke();
-
-          ctx.fillStyle = '#FDBA74';
-          ctx.beginPath();
-          ctx.arc(mx, my, 12, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-
-        // Shock Rings
-        for (const rg of rings) {
-          ctx.save();
-          ctx.globalAlpha = Math.max(0, rg.life * 0.75);
-          ctx.strokeStyle = rg.color;
-          ctx.lineWidth = 3.5;
-          ctx.beginPath();
-          ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Jetpack Runners
-        for (const r of runners) {
-          if (!r.alive) continue;
-          const scale = r.jumpTimer > 0 ? 1.28 : 1;
-          ctx.save();
-          ctx.translate(r.x, r.y);
-          ctx.scale(scale, scale);
-
-          // Ground shadow
-          ctx.fillStyle = r.jumpTimer > 0 ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.5)';
-          ctx.beginPath();
-          ctx.arc(0, r.jumpTimer > 0 ? 14 : 6, 16, 0, Math.PI * 2);
-          ctx.fill();
-
-          if (r.jumpTimer > 0) {
-            ctx.strokeStyle = '#38BDF8';
-            ctx.lineWidth = 2.5;
+          // Scorch craters
+          for (const cr of craters) {
+            const g = ctx.createRadialGradient(cr.x, cr.y, 2, cr.x, cr.y, cr.r);
+            g.addColorStop(0, 'rgba(0,0,0,0.6)');
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g;
             ctx.beginPath();
-            ctx.arc(0, 0, 22, 0, Math.PI * 2);
-            ctx.stroke();
+            ctx.arc(cr.x, cr.y, cr.r, 0, Math.PI * 2);
+            ctx.fill();
           }
 
-          ctx.save();
-          ctx.rotate(r.angle);
-          // Jetpack twin nozzles
-          ctx.fillStyle = '#F97316';
-          ctx.fillRect(-17, -8, 6, 5);
-          ctx.fillRect(-17, 3, 6, 5);
+          // Golden Energy Cores
+          for (const c of cores) {
+            ctx.save();
+            ctx.translate(c.x, c.y);
+            ctx.rotate(c.spin);
+            const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
+            glow.addColorStop(0, 'rgba(251, 191, 36, 0.55)');
+            glow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(0, 0, 22, 0, Math.PI * 2);
+            ctx.fill();
 
-          // Suit body
-          ctx.fillStyle = r.color;
-          ctx.beginPath();
-          ctx.arc(0, 0, 16, 0, Math.PI * 2);
-          ctx.fill();
+            ctx.fillStyle = '#FBBF24';
+            ctx.beginPath();
+            ctx.moveTo(0, -12);
+            ctx.lineTo(10, 0);
+            ctx.lineTo(0, 12);
+            ctx.lineTo(-10, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#FEF3C7';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.restore();
+          }
 
-          // Helmet visor
-          ctx.fillStyle = '#E0F2FE';
-          ctx.beginPath();
-          ctx.arc(6, 0, 8, -0.9, 0.9);
-          ctx.fill();
-          ctx.restore();
+          // Meteor Target Warnings + Incoming Meteor Fireballs
+          for (const m of meteors) {
+            const progress = 1 - m.delay / m.maxDelay;
+            ctx.save();
+            ctx.fillStyle = `rgba(239, 68, 68, ${0.12 + progress * 0.25})`;
+            ctx.strokeStyle = '#EF4444';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(m.tx, m.ty, m.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
 
-          ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#F8FAFC';
-          ctx.fillText(r.name, 0, -24);
-          ctx.restore();
+            ctx.beginPath();
+            ctx.arc(m.tx, m.ty, m.radius * progress, 0, Math.PI * 2);
+            ctx.strokeStyle = '#FBBF24';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Falling meteor streak from upper right
+            const distSky = (1 - progress) * 420;
+            const mx = m.tx + distSky * 0.45;
+            const my = m.ty - distSky;
+
+            const tailGrad = ctx.createLinearGradient(mx, my, mx + 35, my - 75);
+            tailGrad.addColorStop(0, '#F97316');
+            tailGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+            ctx.strokeStyle = tailGrad;
+            ctx.lineWidth = 14;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(mx, my);
+            ctx.lineTo(mx + 35, my - 75);
+            ctx.stroke();
+
+            ctx.fillStyle = '#FDBA74';
+            ctx.beginPath();
+            ctx.arc(mx, my, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Shock Rings
+          for (const rg of rings) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, rg.life * 0.75);
+            ctx.strokeStyle = rg.color;
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Jetpack Runners
+          for (const r of runners) {
+            if (!r.alive) continue;
+            const scale = r.jumpTimer > 0 ? 1.28 : 1;
+            ctx.save();
+            ctx.translate(r.x, r.y);
+            ctx.scale(scale, scale);
+
+            // Ground shadow
+            ctx.fillStyle = r.jumpTimer > 0 ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.5)';
+            ctx.beginPath();
+            ctx.arc(0, r.jumpTimer > 0 ? 14 : 6, 16, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (r.jumpTimer > 0) {
+              ctx.strokeStyle = '#38BDF8';
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.arc(0, 0, 22, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            ctx.save();
+            ctx.rotate(r.angle);
+            // Jetpack twin nozzles
+            ctx.fillStyle = '#F97316';
+            ctx.fillRect(-17, -8, 6, 5);
+            ctx.fillRect(-17, 3, 6, 5);
+
+            // Suit body
+            ctx.fillStyle = r.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, 16, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Helmet visor
+            ctx.fillStyle = '#E0F2FE';
+            ctx.beginPath();
+            ctx.arc(6, 0, 8, -0.9, 0.9);
+            ctx.fill();
+            ctx.restore();
+
+            ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#F8FAFC';
+            ctx.fillText(r.name, 0, -24);
+            ctx.restore();
+          }
+
+          for (const pt of particles) {
+            ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+            ctx.fillStyle = pt.color;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
         }
-
-        for (const pt of particles) {
-          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-          ctx.fillStyle = pt.color;
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1;
       }
 
       rafId = requestAnimationFrame(frame);
@@ -654,6 +674,7 @@ export function MeteorDodgeGame({
 
     rafId = requestAnimationFrame(frame);
     return () => {
+      stage?.dispose();
       cancelled = true;
       cancelAnimationFrame(rafId);
     };

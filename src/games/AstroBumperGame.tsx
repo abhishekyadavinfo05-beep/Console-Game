@@ -1,3 +1,5 @@
+import { stageFor } from '../shared/arena/stage';
+import { satellite, traces } from '../shared/arena/arcade';
 import { useEffect, useRef, useState } from 'react';
 import {
   ControllerHudUpdate,
@@ -304,6 +306,10 @@ export function AstroBumperGame({
     };
     pushUiSnapshot();
 
+    const stage = stageFor(canvasRef.current, 'night');
+    if (stage) {
+      stage.scene.background = stage.texture(bgCanvas);
+    }
     const frame = (now: number) => {
       if (cancelled) return;
       const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -614,215 +620,223 @@ export function AstroBumperGame({
         if (sw.life <= 0) shockwaves.splice(i, 1);
       }
 
-      const canvas = canvasRef.current;
-      const ctx = canvas?.getContext('2d');
-      if (canvas && ctx) {
-        ctx.save();
-        if (screenShake > 0.2) {
-          ctx.translate(
-            (Math.random() - 0.5) * screenShake,
-            (Math.random() - 0.5) * screenShake
-          );
-        }
-
-        ctx.drawImage(bgCanvas, 0, 0);
-
-        // Original deck boundary ring
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([10, 10]);
-        ctx.beginPath();
-        ctx.arc(ARENA_CX, ARENA_CY, INITIAL_ARENA_R, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // 3D Station Underside Rim
-        ctx.fillStyle = '#090D16';
-        ctx.beginPath();
-        ctx.arc(ARENA_CX, ARENA_CY + 16, arenaRadius + 4, 0, Math.PI * 2);
-        ctx.fill();
-
-        const rimGrad = ctx.createLinearGradient(ARENA_CX - arenaRadius, ARENA_CY, ARENA_CX + arenaRadius, ARENA_CY);
-        rimGrad.addColorStop(0, '#1E293B');
-        rimGrad.addColorStop(0.5, '#475569');
-        rimGrad.addColorStop(1, '#1E293B');
-        ctx.fillStyle = rimGrad;
-        ctx.beginPath();
-        ctx.arc(ARENA_CX, ARENA_CY + 8, arenaRadius, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Main Brushed-Steel Orbital Deck
-        const deckGrad = ctx.createRadialGradient(
-          ARENA_CX - 60,
-          ARENA_CY - 70,
-          25,
-          ARENA_CX,
-          ARENA_CY,
-          arenaRadius
-        );
-        deckGrad.addColorStop(0, '#334155');
-        deckGrad.addColorStop(0.55, '#1E293B');
-        deckGrad.addColorStop(1, '#0F172A');
-        ctx.fillStyle = deckGrad;
-        ctx.beginPath();
-        ctx.arc(ARENA_CX, ARENA_CY, arenaRadius, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Radial structural hull seams
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(ARENA_CX, ARENA_CY, arenaRadius - 8, 0, Math.PI * 2);
-        ctx.clip();
-        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-        ctx.lineWidth = 1.5;
-        for (let a = 0; a < 8; a++) {
-          const theta = (a * Math.PI) / 4;
-          ctx.beginPath();
-          ctx.moveTo(ARENA_CX, ARENA_CY);
-          ctx.lineTo(ARENA_CX + Math.cos(theta) * arenaRadius, ARENA_CY + Math.sin(theta) * arenaRadius);
-          ctx.stroke();
-        }
-        // Concentric plating rings & core reactor glow
-        for (const frac of [0.32, 0.65]) {
-          ctx.beginPath();
-          ctx.arc(ARENA_CX, ARENA_CY, arenaRadius * frac, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        const coreGlow = ctx.createRadialGradient(ARENA_CX, ARENA_CY, 2, ARENA_CX, ARENA_CY, 56);
-        coreGlow.addColorStop(0, 'rgba(56, 189, 248, 0.25)');
-        coreGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
-        ctx.fillStyle = coreGlow;
-        ctx.beginPath();
-        ctx.arc(ARENA_CX, ARENA_CY, 56, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        // Hazard Perimeter Ring
-        const isShrinking = roundState === 'ACTIVE' && roundElapsed > 5.5;
-        ctx.strokeStyle = isShrinking ? '#F59E0B' : '#475569';
-        ctx.lineWidth = 7;
-        ctx.beginPath();
-        ctx.arc(ARENA_CX, ARENA_CY, arenaRadius - 4, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = '#0F172A';
-        ctx.lineWidth = 7;
-        ctx.setLineDash([14, 14]);
-        ctx.beginPath();
-        ctx.arc(ARENA_CX, ARENA_CY, arenaRadius - 4, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Shockwaves
-        for (const sw of shockwaves) {
+      if (stage) {
+        stage.begin(now);
+        satellite(stage, arenaRadius, pods);
+        traces(stage, shockwaves);
+        stage.particles(particles);
+        stage.draw(screenShake);
+      } else {
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext('2d');
+        if (canvas && ctx) {
           ctx.save();
-          ctx.globalAlpha = Math.max(0, sw.life * 0.7);
-          ctx.strokeStyle = sw.color;
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Pods
-        for (const pod of pods) {
-          if (!pod.alive && pod.fallScale <= 0) continue;
-          ctx.save();
-          ctx.translate(pod.x, pod.y);
-          ctx.scale(pod.fallScale, pod.fallScale);
-          if (!pod.alive) ctx.rotate(pod.fallSpin);
-
-          // Ground shadow
-          if (pod.alive) {
-            ctx.fillStyle = 'rgba(0,0,0,0.48)';
-            ctx.beginPath();
-            ctx.arc(0, 7, pod.radius + 1, 0, Math.PI * 2);
-            ctx.fill();
+          if (screenShake > 0.2) {
+            ctx.translate(
+              (Math.random() - 0.5) * screenShake,
+              (Math.random() - 0.5) * screenShake
+            );
           }
 
-          // Dash plasma aura
-          if (pod.dashTimer > 0) {
-            ctx.strokeStyle = '#FBBF24';
-            ctx.lineWidth = 3.5;
+          ctx.drawImage(bgCanvas, 0, 0);
+
+          // Original deck boundary ring
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([10, 10]);
+          ctx.beginPath();
+          ctx.arc(ARENA_CX, ARENA_CY, INITIAL_ARENA_R, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // 3D Station Underside Rim
+          ctx.fillStyle = '#090D16';
+          ctx.beginPath();
+          ctx.arc(ARENA_CX, ARENA_CY + 16, arenaRadius + 4, 0, Math.PI * 2);
+          ctx.fill();
+
+          const rimGrad = ctx.createLinearGradient(ARENA_CX - arenaRadius, ARENA_CY, ARENA_CX + arenaRadius, ARENA_CY);
+          rimGrad.addColorStop(0, '#1E293B');
+          rimGrad.addColorStop(0.5, '#475569');
+          rimGrad.addColorStop(1, '#1E293B');
+          ctx.fillStyle = rimGrad;
+          ctx.beginPath();
+          ctx.arc(ARENA_CX, ARENA_CY + 8, arenaRadius, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Main Brushed-Steel Orbital Deck
+          const deckGrad = ctx.createRadialGradient(
+            ARENA_CX - 60,
+            ARENA_CY - 70,
+            25,
+            ARENA_CX,
+            ARENA_CY,
+            arenaRadius
+          );
+          deckGrad.addColorStop(0, '#334155');
+          deckGrad.addColorStop(0.55, '#1E293B');
+          deckGrad.addColorStop(1, '#0F172A');
+          ctx.fillStyle = deckGrad;
+          ctx.beginPath();
+          ctx.arc(ARENA_CX, ARENA_CY, arenaRadius, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Radial structural hull seams
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(ARENA_CX, ARENA_CY, arenaRadius - 8, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+          ctx.lineWidth = 1.5;
+          for (let a = 0; a < 8; a++) {
+            const theta = (a * Math.PI) / 4;
             ctx.beginPath();
-            ctx.arc(0, 0, pod.radius + 7, 0, Math.PI * 2);
+            ctx.moveTo(ARENA_CX, ARENA_CY);
+            ctx.lineTo(ARENA_CX + Math.cos(theta) * arenaRadius, ARENA_CY + Math.sin(theta) * arenaRadius);
             ctx.stroke();
           }
-
-          // Metallic bumper ring
-          const ringGrad = ctx.createLinearGradient(-pod.radius, -pod.radius, pod.radius, pod.radius);
-          ringGrad.addColorStop(0, '#475569');
-          ringGrad.addColorStop(0.5, '#1E293B');
-          ringGrad.addColorStop(1, '#0F172A');
-          ctx.fillStyle = ringGrad;
+          // Concentric plating rings & core reactor glow
+          for (const frac of [0.32, 0.65]) {
+            ctx.beginPath();
+            ctx.arc(ARENA_CX, ARENA_CY, arenaRadius * frac, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          const coreGlow = ctx.createRadialGradient(ARENA_CX, ARENA_CY, 2, ARENA_CX, ARENA_CY, 56);
+          coreGlow.addColorStop(0, 'rgba(56, 189, 248, 0.25)');
+          coreGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = coreGlow;
           ctx.beginPath();
-          ctx.arc(0, 0, pod.radius, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Colored armored hull with specular gradient
-          const hullGrad = ctx.createRadialGradient(-7, -7, 3, 0, 0, pod.radius - 4);
-          hullGrad.addColorStop(0, '#FFFFFF');
-          hullGrad.addColorStop(0.28, pod.color);
-          hullGrad.addColorStop(1, '#0F172A');
-          ctx.fillStyle = hullGrad;
-          ctx.beginPath();
-          ctx.arc(0, 0, pod.radius - 4, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Rotating turret & twin rear thrusters
-          ctx.save();
-          ctx.rotate(pod.angle);
-          ctx.fillStyle = '#0F172A';
-          ctx.fillRect(-pod.radius - 1, -9, 6, 6);
-          ctx.fillRect(-pod.radius - 1, 3, 6, 6);
-
-          // Front ramming wedge
-          ctx.fillStyle = '#F8FAFC';
-          ctx.beginPath();
-          ctx.moveTo(pod.radius - 4, 0);
-          ctx.lineTo(5, -8);
-          ctx.lineTo(8, 0);
-          ctx.lineTo(5, 8);
-          ctx.closePath();
+          ctx.arc(ARENA_CX, ARENA_CY, 56, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
 
-          // Tinted cockpit canopy
-          const glassGrad = ctx.createRadialGradient(-3, -3, 1, 0, 0, 9);
-          glassGrad.addColorStop(0, '#BAE6FD');
-          glassGrad.addColorStop(0.5, '#0284C7');
-          glassGrad.addColorStop(1, '#0F172A');
-          ctx.fillStyle = glassGrad;
+          // Hazard Perimeter Ring
+          const isShrinking = roundState === 'ACTIVE' && roundElapsed > 5.5;
+          ctx.strokeStyle = isShrinking ? '#F59E0B' : '#475569';
+          ctx.lineWidth = 7;
           ctx.beginPath();
-          ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.arc(ARENA_CX, ARENA_CY, arenaRadius - 4, 0, Math.PI * 2);
+          ctx.stroke();
 
-          if (pod.alive) {
-            ctx.font = '600 13px "Plus Jakarta Sans", sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-            const labelW = ctx.measureText(pod.name).width + 12;
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 7;
+          ctx.setLineDash([14, 14]);
+          ctx.beginPath();
+          ctx.arc(ARENA_CX, ARENA_CY, arenaRadius - 4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Shockwaves
+          for (const sw of shockwaves) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, sw.life * 0.7);
+            ctx.strokeStyle = sw.color;
+            ctx.lineWidth = 3;
             ctx.beginPath();
-            ctx.roundRect(-labelW / 2, -pod.radius - 26, labelW, 18, 5);
-            ctx.fill();
-            ctx.fillStyle = '#F8FAFC';
-            ctx.fillText(pod.name, 0, -pod.radius - 13);
+            ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
           }
 
+          // Pods
+          for (const pod of pods) {
+            if (!pod.alive && pod.fallScale <= 0) continue;
+            ctx.save();
+            ctx.translate(pod.x, pod.y);
+            ctx.scale(pod.fallScale, pod.fallScale);
+            if (!pod.alive) ctx.rotate(pod.fallSpin);
+
+            // Ground shadow
+            if (pod.alive) {
+              ctx.fillStyle = 'rgba(0,0,0,0.48)';
+              ctx.beginPath();
+              ctx.arc(0, 7, pod.radius + 1, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Dash plasma aura
+            if (pod.dashTimer > 0) {
+              ctx.strokeStyle = '#FBBF24';
+              ctx.lineWidth = 3.5;
+              ctx.beginPath();
+              ctx.arc(0, 0, pod.radius + 7, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            // Metallic bumper ring
+            const ringGrad = ctx.createLinearGradient(-pod.radius, -pod.radius, pod.radius, pod.radius);
+            ringGrad.addColorStop(0, '#475569');
+            ringGrad.addColorStop(0.5, '#1E293B');
+            ringGrad.addColorStop(1, '#0F172A');
+            ctx.fillStyle = ringGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, pod.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Colored armored hull with specular gradient
+            const hullGrad = ctx.createRadialGradient(-7, -7, 3, 0, 0, pod.radius - 4);
+            hullGrad.addColorStop(0, '#FFFFFF');
+            hullGrad.addColorStop(0.28, pod.color);
+            hullGrad.addColorStop(1, '#0F172A');
+            ctx.fillStyle = hullGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, pod.radius - 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Rotating turret & twin rear thrusters
+            ctx.save();
+            ctx.rotate(pod.angle);
+            ctx.fillStyle = '#0F172A';
+            ctx.fillRect(-pod.radius - 1, -9, 6, 6);
+            ctx.fillRect(-pod.radius - 1, 3, 6, 6);
+
+            // Front ramming wedge
+            ctx.fillStyle = '#F8FAFC';
+            ctx.beginPath();
+            ctx.moveTo(pod.radius - 4, 0);
+            ctx.lineTo(5, -8);
+            ctx.lineTo(8, 0);
+            ctx.lineTo(5, 8);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // Tinted cockpit canopy
+            const glassGrad = ctx.createRadialGradient(-3, -3, 1, 0, 0, 9);
+            glassGrad.addColorStop(0, '#BAE6FD');
+            glassGrad.addColorStop(0.5, '#0284C7');
+            glassGrad.addColorStop(1, '#0F172A');
+            ctx.fillStyle = glassGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (pod.alive) {
+              ctx.font = '600 13px "Plus Jakarta Sans", sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+              const labelW = ctx.measureText(pod.name).width + 12;
+              ctx.beginPath();
+              ctx.roundRect(-labelW / 2, -pod.radius - 26, labelW, 18, 5);
+              ctx.fill();
+              ctx.fillStyle = '#F8FAFC';
+              ctx.fillText(pod.name, 0, -pod.radius - 13);
+            }
+
+            ctx.restore();
+          }
+
+          // Particles
+          for (const pt of particles) {
+            ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+            ctx.fillStyle = pt.color;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
           ctx.restore();
         }
-
-        // Particles
-        for (const pt of particles) {
-          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-          ctx.fillStyle = pt.color;
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-        ctx.restore();
       }
 
       rafId = requestAnimationFrame(frame);
@@ -830,6 +844,7 @@ export function AstroBumperGame({
 
     rafId = requestAnimationFrame(frame);
     return () => {
+      stage?.dispose();
       cancelled = true;
       cancelAnimationFrame(rafId);
     };

@@ -1,3 +1,5 @@
+import { stageFor } from '../shared/arena/stage';
+import { landscape, rampart, siege } from '../shared/arena/outdoors';
 import { useEffect, useRef } from 'react';
 import Matter from 'matter-js';
 import {
@@ -214,15 +216,17 @@ export function CastleSiegeGame({
 
     syncTurnHud();
 
+    const launchX = (shooter: SiegePlayer) => shooter.team === 'GREEN' ? 294 : W-294;
+    const launchSpeed = (power: number) => 10 + power * 10;
     const launchBoulder = (shooter: SiegePlayer, angle: number, power: number) => {
-      const originX = shooter.team === 'GREEN' ? 255 : W - 255;
+      const originX = launchX(shooter);
       const originY = GROUND_Y - 120;
       const body = Matter.Bodies.circle(originX, originY, 17, {
         density: 0.0085,
         restitution: 0.35,
         friction: 0.5,
       });
-      const spd = 13 + power * 18;
+      const spd = launchSpeed(power);
       Matter.Body.setVelocity(body, {
         x: Math.cos(angle) * spd,
         y: Math.sin(angle) * spd,
@@ -245,6 +249,15 @@ export function CastleSiegeGame({
       const mx = ((e.clientX - rect.left) / rect.width) * W;
       const my = ((e.clientY - rect.top) / rect.height) * H;
       dragAim = { dx: mx, dy: my };
+      aimX = mx;
+      aimY = my;
+    };
+    let aimX=0, aimY=0;
+    const onPointerMove = (e:PointerEvent) => {
+      if (!dragAim) return;
+      const rect = canvas.getBoundingClientRect();
+      aimX=(e.clientX-rect.left)*W/rect.width;
+      aimY=(e.clientY-rect.top)*H/rect.height;
     };
     const onPointerUp = (e: PointerEvent) => {
       if (!dragAim || phase !== 'AIM' || roster[turnIdx].isBot) {
@@ -264,17 +277,28 @@ export function CastleSiegeGame({
       }
     };
     canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
 
+    let physicsTime = 0;
     let lastTime = performance.now();
     let rafId = 0;
 
+    const stage = stageFor(canvasRef.current, 'dusk');
+    if (stage) {
+      landscape(stage);
+      rampart(stage, 0, GROUND_Y, W, 80);
+    }
     const frame = (now: number) => {
       if (finished) return;
       const dt = Math.min(0.035, (now - lastTime) / 1000);
       lastTime = now;
 
-      Matter.Engine.update(engine, dt * 1000);
+      physicsTime += dt;
+      while (physicsTime >= 1 / 60) {
+        Matter.Engine.update(engine, 1000 / 60);
+        physicsTime -= 1 / 60;
+      }
 
       // Update TNT & Defender Knockouts
       for (const b of blocks) {
@@ -309,7 +333,7 @@ export function CastleSiegeGame({
           botTimer -= dt;
           if (botTimer <= 0) {
             const targetAngle = shooter.team === 'GREEN' ? -0.62 - Math.random() * 0.25 : Math.PI + 0.62 + Math.random() * 0.25;
-            launchBoulder(shooter, targetAngle, 0.72 + Math.random() * 0.22);
+            launchBoulder(shooter, targetAngle, 0.64 + Math.random() * 0.21);
           }
         } else {
           const inp = inputsRef.current[shooter.id];
@@ -383,201 +407,221 @@ export function CastleSiegeGame({
         }
       }
 
-      // === CINEMATIC MEDIEVAL SIEGE SCENE ===
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
-      skyGrad.addColorStop(0, '#0F172A');
-      skyGrad.addColorStop(0.45, '#1E293B');
-      skyGrad.addColorStop(0.78, '#7C2D12');
-      skyGrad.addColorStop(1, '#F59E0B');
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, W, H);
+      if (stage) {
+        stage.begin(now);
+        siege(stage, blocks, trailDots, explosions);
+        stage.draw(explosions.length ? 8 : 0);
+      } else {
+        // === CINEMATIC MEDIEVAL SIEGE SCENE ===
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+        skyGrad.addColorStop(0, '#0F172A');
+        skyGrad.addColorStop(0.45, '#1E293B');
+        skyGrad.addColorStop(0.78, '#7C2D12');
+        skyGrad.addColorStop(1, '#F59E0B');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, W, H);
 
-      // Low Sun Horizon Glow
-      const sunGlow = ctx.createRadialGradient(W * 0.5, GROUND_Y - 110, 12, W * 0.5, GROUND_Y - 110, 320);
-      sunGlow.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
-      sunGlow.addColorStop(0.45, 'rgba(249, 115, 22, 0.22)');
-      sunGlow.addColorStop(1, 'rgba(15, 23, 42, 0)');
-      ctx.fillStyle = sunGlow;
-      ctx.fillRect(0, 0, W, GROUND_Y);
+        // Low Sun Horizon Glow
+        const sunGlow = ctx.createRadialGradient(W * 0.5, GROUND_Y - 110, 12, W * 0.5, GROUND_Y - 110, 320);
+        sunGlow.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+        sunGlow.addColorStop(0.45, 'rgba(249, 115, 22, 0.22)');
+        sunGlow.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = sunGlow;
+        ctx.fillRect(0, 0, W, GROUND_Y);
 
-      // Distant Mountain Range Silhouettes
-      ctx.fillStyle = '#1E293B';
-      ctx.beginPath();
-      ctx.moveTo(0, GROUND_Y);
-      ctx.lineTo(140, GROUND_Y - 125);
-      ctx.lineTo(310, GROUND_Y - 58);
-      ctx.lineTo(520, GROUND_Y - 155);
-      ctx.lineTo(740, GROUND_Y - 72);
-      ctx.lineTo(960, GROUND_Y - 140);
-      ctx.lineTo(W, GROUND_Y - 50);
-      ctx.lineTo(W, GROUND_Y);
-      ctx.closePath();
-      ctx.fill();
-
-      // Atmospheric Clouds Lit by Sunset
-      ctx.fillStyle = 'rgba(253, 186, 116, 0.14)';
-      for (const [cx, cy, rw] of [
-        [210, 130, 180],
-        [600, 102, 230],
-        [950, 148, 195],
-      ]) {
+        // Distant Mountain Range Silhouettes
+        ctx.fillStyle = '#1E293B';
         ctx.beginPath();
-        ctx.ellipse(cx, cy, rw * 0.5, 18, 0, 0, Math.PI * 2);
-        ctx.ellipse(cx + 35, cy + 8, rw * 0.36, 13, 0, 0, Math.PI * 2);
+        ctx.moveTo(0, GROUND_Y);
+        ctx.lineTo(140, GROUND_Y - 125);
+        ctx.lineTo(310, GROUND_Y - 58);
+        ctx.lineTo(520, GROUND_Y - 155);
+        ctx.lineTo(740, GROUND_Y - 72);
+        ctx.lineTo(960, GROUND_Y - 140);
+        ctx.lineTo(W, GROUND_Y - 50);
+        ctx.lineTo(W, GROUND_Y);
+        ctx.closePath();
         ctx.fill();
-      }
 
-      // Midground Ridge & Ruined Ramparts
-      ctx.fillStyle = '#162032';
-      ctx.beginPath();
-      ctx.moveTo(0, GROUND_Y);
-      ctx.quadraticCurveTo(320, GROUND_Y - 64, 620, GROUND_Y);
-      ctx.quadraticCurveTo(920, GROUND_Y - 52, W, GROUND_Y);
-      ctx.lineTo(W, H);
-      ctx.lineTo(0, H);
-      ctx.fill();
-
-      // Stratified Fortress Ground Deck
-      const turfGrad = ctx.createLinearGradient(0, GROUND_Y, 0, GROUND_Y + 14);
-      turfGrad.addColorStop(0, '#365314');
-      turfGrad.addColorStop(1, '#1A2E05');
-      ctx.fillStyle = turfGrad;
-      ctx.fillRect(0, GROUND_Y, W, 14);
-
-      const earthGrad = ctx.createLinearGradient(0, GROUND_Y + 14, 0, H);
-      earthGrad.addColorStop(0, '#292524');
-      earthGrad.addColorStop(1, '#0C0A09');
-      ctx.fillStyle = earthGrad;
-      ctx.fillRect(0, GROUND_Y + 14, W, H - (GROUND_Y + 14));
-
-      // Glowing Parabolic Smoke/Ember Trail
-      for (let t = 0; t < trailDots.length; t++) {
-        const d = trailDots[t];
-        const fade = 0.25 + (t / Math.max(1, trailDots.length)) * 0.65;
-        ctx.fillStyle = `rgba(251, 146, 60, ${fade})`;
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Draw Realistic Shaded Siege Structures, Powder Kegs, Molten Shot & Knights
-      for (const b of blocks) {
-        if (b.alive === false) continue;
-        ctx.save();
-        ctx.translate(b.body.position.x, b.body.position.y);
-        ctx.rotate(b.body.angle);
-
-        if (b.material === 'boulder') {
-          const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, 28);
-          halo.addColorStop(0, 'rgba(249, 115, 22, 0.55)');
-          halo.addColorStop(1, 'rgba(249, 115, 22, 0)');
-          ctx.fillStyle = halo;
+        // Atmospheric Clouds Lit by Sunset
+        ctx.fillStyle = 'rgba(253, 186, 116, 0.14)';
+        for (const [cx, cy, rw] of [
+          [210, 130, 180],
+          [600, 102, 230],
+          [950, 148, 195],
+        ]) {
           ctx.beginPath();
-          ctx.arc(0, 0, 28, 0, Math.PI * 2);
+          ctx.ellipse(cx, cy, rw * 0.5, 18, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + 35, cy + 8, rw * 0.36, 13, 0, 0, Math.PI * 2);
           ctx.fill();
-
-          const ironGrad = ctx.createRadialGradient(-5, -5, 2, 0, 0, 17);
-          ironGrad.addColorStop(0, '#94A3B8');
-          ironGrad.addColorStop(0.45, '#334155');
-          ironGrad.addColorStop(1, '#0F172A');
-          ctx.fillStyle = ironGrad;
-          ctx.beginPath();
-          ctx.arc(0, 0, 17, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#F97316';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        } else if (b.material === 'hero') {
-          const teamGlow = b.team === 'GREEN' ? '#10B981' : '#8B5CF6';
-          const armorGrad = ctx.createRadialGradient(-4, -5, 2, 0, 0, 14);
-          armorGrad.addColorStop(0, '#CBD5E1');
-          armorGrad.addColorStop(0.55, '#475569');
-          armorGrad.addColorStop(1, '#0F172A');
-          ctx.fillStyle = armorGrad;
-          ctx.beginPath();
-          ctx.arc(0, 0, 13.5, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Helmet Crest Plume
-          ctx.fillStyle = teamGlow;
-          ctx.beginPath();
-          ctx.arc(0, -11, 5.5, Math.PI, 0);
-          ctx.fill();
-
-          // Glowing Steel Visor Slit
-          ctx.fillStyle = '#020617';
-          ctx.fillRect(-8, -3, 16, 4.5);
-          ctx.fillStyle = teamGlow;
-          ctx.fillRect(-6, -2, 12, 2.2);
-
-          ctx.strokeStyle = teamGlow;
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.arc(0, 0, 13.5, 0, Math.PI * 2);
-          ctx.stroke();
-        } else if (b.material === 'tnt') {
-          // Iron-Banded Volatile Powder Keg
-          const kegGrad = ctx.createLinearGradient(-b.w / 2, 0, b.w / 2, 0);
-          kegGrad.addColorStop(0, '#451A03');
-          kegGrad.addColorStop(0.5, '#78350F');
-          kegGrad.addColorStop(1, '#451A03');
-          ctx.fillStyle = kegGrad;
-          ctx.beginPath();
-          ctx.roundRect(-b.w / 2, -b.h / 2, b.w, b.h, 4);
-          ctx.fill();
-
-          // Steel Hoops + Warning Ember Core
-          ctx.fillStyle = '#334155';
-          ctx.fillRect(-b.w / 2, -b.h / 2 + 3, b.w, 4);
-          ctx.fillRect(-b.w / 2, b.h / 2 - 7, b.w, 4);
-          ctx.fillStyle = '#EF4444';
-          ctx.beginPath();
-          ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#0F172A';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
-        } else if (b.material === 'stone') {
-          // Weathered Ashlar Masonry Block
-          const stGrad = ctx.createLinearGradient(0, -b.h / 2, 0, b.h / 2);
-          stGrad.addColorStop(0, '#64748B');
-          stGrad.addColorStop(1, '#334155');
-          ctx.fillStyle = stGrad;
-          ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
-          ctx.fillStyle = 'rgba(255,255,255,0.14)';
-          ctx.fillRect(-b.w / 2 + 1, -b.h / 2 + 1, b.w - 2, 2);
-          ctx.strokeStyle = '#0F172A';
-          ctx.lineWidth = 1.6;
-          ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
-        } else {
-          // Reinforced Oak Timber Beam
-          const woodGrad = ctx.createLinearGradient(0, -b.h / 2, 0, b.h / 2);
-          woodGrad.addColorStop(0, '#92400E');
-          woodGrad.addColorStop(1, '#451A03');
-          ctx.fillStyle = woodGrad;
-          ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
-          ctx.fillStyle = '#1E293B';
-          ctx.fillRect(-b.w / 2 + 2, -b.h / 2 + 2, 4, 4);
-          ctx.fillRect(b.w / 2 - 6, -b.h / 2 + 2, 4, 4);
-          ctx.strokeStyle = '#1C1917';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
         }
-        ctx.restore();
+
+        // Midground Ridge & Ruined Ramparts
+        ctx.fillStyle = '#162032';
+        ctx.beginPath();
+        ctx.moveTo(0, GROUND_Y);
+        ctx.quadraticCurveTo(320, GROUND_Y - 64, 620, GROUND_Y);
+        ctx.quadraticCurveTo(920, GROUND_Y - 52, W, GROUND_Y);
+        ctx.lineTo(W, H);
+        ctx.lineTo(0, H);
+        ctx.fill();
+
+        // Stratified Fortress Ground Deck
+        const turfGrad = ctx.createLinearGradient(0, GROUND_Y, 0, GROUND_Y + 14);
+        turfGrad.addColorStop(0, '#365314');
+        turfGrad.addColorStop(1, '#1A2E05');
+        ctx.fillStyle = turfGrad;
+        ctx.fillRect(0, GROUND_Y, W, 14);
+
+        const earthGrad = ctx.createLinearGradient(0, GROUND_Y + 14, 0, H);
+        earthGrad.addColorStop(0, '#292524');
+        earthGrad.addColorStop(1, '#0C0A09');
+        ctx.fillStyle = earthGrad;
+        ctx.fillRect(0, GROUND_Y + 14, W, H - (GROUND_Y + 14));
+
+        // Glowing Parabolic Smoke/Ember Trail
+        for (let t = 0; t < trailDots.length; t++) {
+          const d = trailDots[t];
+          const fade = 0.25 + (t / Math.max(1, trailDots.length)) * 0.65;
+          ctx.fillStyle = `rgba(251, 146, 60, ${fade})`;
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Draw Realistic Shaded Siege Structures, Powder Kegs, Molten Shot & Knights
+        for (const b of blocks) {
+          if (b.alive === false) continue;
+          ctx.save();
+          ctx.translate(b.body.position.x, b.body.position.y);
+          ctx.rotate(b.body.angle);
+
+          if (b.material === 'boulder') {
+            const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, 28);
+            halo.addColorStop(0, 'rgba(249, 115, 22, 0.55)');
+            halo.addColorStop(1, 'rgba(249, 115, 22, 0)');
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(0, 0, 28, 0, Math.PI * 2);
+            ctx.fill();
+
+            const ironGrad = ctx.createRadialGradient(-5, -5, 2, 0, 0, 17);
+            ironGrad.addColorStop(0, '#94A3B8');
+            ironGrad.addColorStop(0.45, '#334155');
+            ironGrad.addColorStop(1, '#0F172A');
+            ctx.fillStyle = ironGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, 17, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#F97316';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          } else if (b.material === 'hero') {
+            const teamGlow = b.team === 'GREEN' ? '#10B981' : '#8B5CF6';
+            const armorGrad = ctx.createRadialGradient(-4, -5, 2, 0, 0, 14);
+            armorGrad.addColorStop(0, '#CBD5E1');
+            armorGrad.addColorStop(0.55, '#475569');
+            armorGrad.addColorStop(1, '#0F172A');
+            ctx.fillStyle = armorGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, 13.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Helmet Crest Plume
+            ctx.fillStyle = teamGlow;
+            ctx.beginPath();
+            ctx.arc(0, -11, 5.5, Math.PI, 0);
+            ctx.fill();
+
+            // Glowing Steel Visor Slit
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(-8, -3, 16, 4.5);
+            ctx.fillStyle = teamGlow;
+            ctx.fillRect(-6, -2, 12, 2.2);
+
+            ctx.strokeStyle = teamGlow;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(0, 0, 13.5, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (b.material === 'tnt') {
+            // Iron-Banded Volatile Powder Keg
+            const kegGrad = ctx.createLinearGradient(-b.w / 2, 0, b.w / 2, 0);
+            kegGrad.addColorStop(0, '#451A03');
+            kegGrad.addColorStop(0.5, '#78350F');
+            kegGrad.addColorStop(1, '#451A03');
+            ctx.fillStyle = kegGrad;
+            ctx.beginPath();
+            ctx.roundRect(-b.w / 2, -b.h / 2, b.w, b.h, 4);
+            ctx.fill();
+
+            // Steel Hoops + Warning Ember Core
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(-b.w / 2, -b.h / 2 + 3, b.w, 4);
+            ctx.fillRect(-b.w / 2, b.h / 2 - 7, b.w, 4);
+            ctx.fillStyle = '#EF4444';
+            ctx.beginPath();
+            ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#0F172A';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
+          } else if (b.material === 'stone') {
+            // Weathered Ashlar Masonry Block
+            const stGrad = ctx.createLinearGradient(0, -b.h / 2, 0, b.h / 2);
+            stGrad.addColorStop(0, '#64748B');
+            stGrad.addColorStop(1, '#334155');
+            ctx.fillStyle = stGrad;
+            ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+            ctx.fillStyle = 'rgba(255,255,255,0.14)';
+            ctx.fillRect(-b.w / 2 + 1, -b.h / 2 + 1, b.w - 2, 2);
+            ctx.strokeStyle = '#0F172A';
+            ctx.lineWidth = 1.6;
+            ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
+          } else {
+            // Reinforced Oak Timber Beam
+            const woodGrad = ctx.createLinearGradient(0, -b.h / 2, 0, b.h / 2);
+            woodGrad.addColorStop(0, '#92400E');
+            woodGrad.addColorStop(1, '#451A03');
+            ctx.fillStyle = woodGrad;
+            ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+            ctx.fillStyle = '#1E293B';
+            ctx.fillRect(-b.w / 2 + 2, -b.h / 2 + 2, 4, 4);
+            ctx.fillRect(b.w / 2 - 6, -b.h / 2 + 2, 4, 4);
+            ctx.strokeStyle = '#1C1917';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
+          }
+          ctx.restore();
+        }
+
+        // Multi-layered Fireball & Shockwave Explosions
+        for (const ex of explosions) {
+          const p = Math.min(1, ex.age / 0.55);
+          const rad = 20 + ex.age * 175;
+          const exGrad = ctx.createRadialGradient(ex.x, ex.y, 2, ex.x, ex.y, rad);
+          exGrad.addColorStop(0, `rgba(254, 249, 195, ${Math.max(0, 1 - p)})`);
+          exGrad.addColorStop(0.45, `rgba(249, 115, 22, ${Math.max(0, 0.85 - p * 0.85)})`);
+          exGrad.addColorStop(1, 'rgba(124, 45, 18, 0)');
+          ctx.fillStyle = exGrad;
+          ctx.beginPath();
+          ctx.arc(ex.x, ex.y, rad, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
-      // Multi-layered Fireball & Shockwave Explosions
-      for (const ex of explosions) {
-        const p = Math.min(1, ex.age / 0.55);
-        const rad = 20 + ex.age * 175;
-        const exGrad = ctx.createRadialGradient(ex.x, ex.y, 2, ex.x, ex.y, rad);
-        exGrad.addColorStop(0, `rgba(254, 249, 195, ${Math.max(0, 1 - p)})`);
-        exGrad.addColorStop(0.45, `rgba(249, 115, 22, ${Math.max(0, 0.85 - p * 0.85)})`);
-        exGrad.addColorStop(1, 'rgba(124, 45, 18, 0)');
-        ctx.fillStyle = exGrad;
-        ctx.beginPath();
-        ctx.arc(ex.x, ex.y, rad, 0, Math.PI * 2);
-        ctx.fill();
+      if (dragAim && phase === 'AIM') {
+        const dx = dragAim.dx-aimX, dy=dragAim.dy-aimY;
+        const length=Math.hypot(dx,dy);
+        let x=launchX(roster[turnIdx]), y=GROUND_Y-120;
+        const speed=launchSpeed(Math.min(1,length/140));
+        let vx=dx*speed/Math.max(1,length), vy=dy*speed/Math.max(1,length);
+        ctx.fillStyle='#ffebae';
+        for(let j=0;length>15 && j<80 && y<GROUND_Y;j++){
+          vx*=.99; vy=vy*.99 + engine.gravity.y*engine.gravity.scale*(1000/60)**2;
+          x+=vx; y+=vy;
+          if(j%3===0){ctx.beginPath(); ctx.arc(x,y,3.5,0,Math.PI*2);ctx.fill();}
+        }
       }
 
       // Sleek Dark Slate Scoreboard
@@ -638,8 +682,10 @@ export function CastleSiegeGame({
 
     rafId = requestAnimationFrame(frame);
     return () => {
+      stage?.dispose();
       cancelAnimationFrame(rafId);
       canvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       Matter.World.clear(engine.world, false);
       Matter.Engine.clear(engine);
@@ -649,7 +695,7 @@ export function CastleSiegeGame({
   return (
     <div className="w-full rounded-2xl border border-white/10 bg-[#0B0E14] overflow-hidden shadow-2xl">
       <div className="aspect-[16/9] w-full bg-[#070B12]">
-        <canvas ref={canvasRef} width={W} height={H} className="w-full h-full block cursor-crosshair" />
+        <canvas ref={canvasRef} width={W} height={H} className="w-full h-full block cursor-crosshair touch-none" />
       </div>
       <div className="px-5 py-2.5 bg-[#12161C] border-t border-white/10 flex flex-wrap items-center justify-between text-xs text-slate-400">
         <span>Phone: Drag Slingshot Back & Release to Fire Boulders</span>

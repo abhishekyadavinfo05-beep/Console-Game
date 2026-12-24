@@ -1,3 +1,4 @@
+import { scenery, sparks, contact } from '../shared/course';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
@@ -204,6 +205,20 @@ export function MonsterFactoryGame({
     wall.position.set(0, 6.5, -5.8);
     scene.add(wall);
 
+    const refinery = scenery(scene);
+    const motes = sparks(scene);
+    for(let i=-6;i<=6;i++){
+      const x=2*i;
+      refinery.put('pole',0x668298,x,6,-4.93,.33,12,.33);
+      for(let j=0;j<4;j++) {
+        refinery.put('pole',0x303644,x,j*3+1,-4.93,.46,.24,.46);
+        refinery.put('block',j%2?0x17e1eb:0xe48c20,x+1,j*3+1,-5.1,1.8,.085,.15);
+      }
+    }
+    for(let i=-18;i<=18;i++) {
+      refinery.put('block',i%2?0xffb816:0x201a26,i*.64,.02,-1,.35,.03,.45,.51);
+    }
+    refinery.finish();
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.8, roughness: 0.25 });
     const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 30, 10), goldMat);
     rail.rotation.z = Math.PI / 2;
@@ -283,6 +298,7 @@ export function MonsterFactoryGame({
     const addActor = (id: string, name: string, color: string, isBot: boolean, idx: number) => {
       const model = buildMonsterModel(color);
       scene.add(model.group);
+      contact(model.group,.61,.48);
       actors.push({
         id,
         name,
@@ -346,8 +362,12 @@ export function MonsterFactoryGame({
         d.rotation.x += (idx === 0 ? 1.8 : -1.8) * dt;
       });
 
+      camera.position.x = Math.sin(clock*.45)*.72;
+      camera.lookAt(0,1.65,-1);
+      motes.update(dt);
       // Respawn orbs
       for (const orb of orbs) {
+        orb.mesh.position.y=.5+Math.sin(clock*4+orb.x)*.14;
         if (!orb.active) {
           orb.respawnTimer -= dt;
           if (orb.respawnTimer <= 0) {
@@ -410,12 +430,12 @@ export function MonsterFactoryGame({
         const mag = Math.hypot(dx, dz);
         if (mag > 0.1) {
           const speed = a.isBot ? 6.2 : 7.8;
-          a.vx = (dx / Math.max(1, mag)) * speed;
-          a.vz = (dz / Math.max(1, mag)) * speed;
+          a.vx = THREE.MathUtils.damp(a.vx,dx/Math.max(1,mag)*speed,22,dt);
+          a.vz = THREE.MathUtils.damp(a.vz,dz/Math.max(1,mag)*speed,22,dt);
           a.mesh.rotation.y = Math.atan2(a.vx, a.vz);
         } else {
-          a.vx *= 0.75;
-          a.vz *= 0.75;
+          a.vx *= Math.exp(-20*dt);
+          a.vz *= Math.exp(-20*dt);
         }
 
         a.x = Math.max(-(ARENA_W * 0.8), Math.min(ARENA_W * 0.8, a.x + a.vx * dt));
@@ -442,7 +462,8 @@ export function MonsterFactoryGame({
         // Throw / Deliver orb when near hopper pad (or auto-score when stepping inside pad)
         if (a.carryingColor) {
           const nearHopper = hopperPositions.some((hx) => Math.hypot(hx - a.x, -2.5 - a.z) < 1.65);
-          if (nearHopper && (wantThrow || Math.hypot(a.vx, a.vz) > 0)) {
+          if (nearHopper && (wantThrow || mag > 0.1)) {
+            motes.emit(a.x,1.76,a.z,new THREE.Color(a.carryingColor).getHex(),26,.15,5);
             a.carryingColor = null;
             a.orbOnHead.visible = false;
             a.score += 1;

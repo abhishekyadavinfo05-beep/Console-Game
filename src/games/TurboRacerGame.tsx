@@ -1,3 +1,5 @@
+import { stageFor } from '../shared/arena/stage';
+import { speedway, race } from '../shared/arena/arcade';
 import { useEffect, useRef, useState } from 'react';
 import {
   ControllerHudUpdate,
@@ -330,6 +332,11 @@ export function TurboRacerGame({
 
     sound.tick();
 
+    const stage = stageFor(canvasRef.current, 'sport');
+    if (stage) {
+      stage.floor(trackCanvas, .17);
+      speedway(stage, TREES, BOOST_PADS);
+    }
     const frame = (now: number) => {
       if (cancelled) return;
       const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -556,143 +563,149 @@ export function TurboRacerGame({
         });
       }
 
-      const canvas = canvasRef.current;
-      const ctx = canvas?.getContext('2d');
-      if (canvas && ctx) {
-        ctx.drawImage(trackCanvas, 0, 0);
+      if (stage) {
+        stage.begin(now);
+        race(stage, racers, smokes);
+        stage.draw();
+      } else {
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext('2d');
+        if (canvas && ctx) {
+          ctx.drawImage(trackCanvas, 0, 0);
 
-        // Boost chevron strips
-        for (const pad of BOOST_PADS) {
-          ctx.save();
-          ctx.translate(pad.x, pad.y);
-          ctx.rotate(pad.angle);
-          ctx.fillStyle = 'rgba(16, 185, 129, 0.28)';
-          ctx.strokeStyle = '#34D399';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.roundRect(-26, -18, 52, 36, 7);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#6EE7B7';
-          ctx.font = '700 14px "JetBrains Mono", monospace';
-          ctx.textAlign = 'center';
-          ctx.fillText('>>>', 0, 5);
-          ctx.restore();
-        }
-
-        // Skid marks
-        for (const sk of skids) {
-          ctx.strokeStyle = `rgba(12, 14, 18, ${sk.alpha})`;
-          ctx.lineWidth = 3.5;
-          ctx.beginPath();
-          ctx.moveTo(sk.x1, sk.y1);
-          ctx.lineTo(sk.x2, sk.y2);
-          ctx.stroke();
-        }
-
-        // Tire drift smoke
-        for (const sm of smokes) {
-          ctx.fillStyle = `rgba(226, 232, 240, ${sm.life * 0.6})`;
-          ctx.beginPath();
-          ctx.arc(sm.x, sm.y, sm.r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Open-Wheel Formula Cars
-        for (const car of racers) {
-          ctx.save();
-          ctx.translate(car.x, car.y);
-          ctx.rotate(car.angle);
-
-          // Nitro flame
-          if (car.nitroActive > 0) {
-            ctx.fillStyle = '#38BDF8';
-            ctx.beginPath();
-            ctx.moveTo(-19, -4);
-            ctx.lineTo(-36 - Math.random() * 10, 0);
-            ctx.lineTo(-19, 4);
-            ctx.closePath();
-            ctx.fill();
-          }
-
-          // Drop shadow
-          ctx.fillStyle = 'rgba(0,0,0,0.45)';
-          ctx.beginPath();
-          ctx.roundRect(-18, -11, 38, 25, 6);
-          ctx.fill();
-
-          // Rear wheels
-          ctx.fillStyle = '#0F172A';
-          ctx.fillRect(-15, -13, 9, 5);
-          ctx.fillRect(-15, 8, 9, 5);
-
-          // Front steerable wheels
-          for (const wy of [-11, 11]) {
+          // Boost chevron strips
+          for (const pad of BOOST_PADS) {
             ctx.save();
-            ctx.translate(10, wy);
-            ctx.rotate(car.steerVisual * 0.4);
-            ctx.fillStyle = '#0F172A';
-            ctx.fillRect(-4, -2.5, 8, 5);
+            ctx.translate(pad.x, pad.y);
+            ctx.rotate(pad.angle);
+            ctx.fillStyle = 'rgba(16, 185, 129, 0.28)';
+            ctx.strokeStyle = '#34D399';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-26, -18, 52, 36, 7);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#6EE7B7';
+            ctx.font = '700 14px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('>>>', 0, 5);
             ctx.restore();
           }
 
-          // Rear wing spoiler
+          // Skid marks
+          for (const sk of skids) {
+            ctx.strokeStyle = `rgba(12, 14, 18, ${sk.alpha})`;
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.moveTo(sk.x1, sk.y1);
+            ctx.lineTo(sk.x2, sk.y2);
+            ctx.stroke();
+          }
+
+          // Tire drift smoke
+          for (const sm of smokes) {
+            ctx.fillStyle = `rgba(226, 232, 240, ${sm.life * 0.6})`;
+            ctx.beginPath();
+            ctx.arc(sm.x, sm.y, sm.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Open-Wheel Formula Cars
+          for (const car of racers) {
+            ctx.save();
+            ctx.translate(car.x, car.y);
+            ctx.rotate(car.angle);
+
+            // Nitro flame
+            if (car.nitroActive > 0) {
+              ctx.fillStyle = '#38BDF8';
+              ctx.beginPath();
+              ctx.moveTo(-19, -4);
+              ctx.lineTo(-36 - Math.random() * 10, 0);
+              ctx.lineTo(-19, 4);
+              ctx.closePath();
+              ctx.fill();
+            }
+
+            // Drop shadow
+            ctx.fillStyle = 'rgba(0,0,0,0.45)';
+            ctx.beginPath();
+            ctx.roundRect(-18, -11, 38, 25, 6);
+            ctx.fill();
+
+            // Rear wheels
+            ctx.fillStyle = '#0F172A';
+            ctx.fillRect(-15, -13, 9, 5);
+            ctx.fillRect(-15, 8, 9, 5);
+
+            // Front steerable wheels
+            for (const wy of [-11, 11]) {
+              ctx.save();
+              ctx.translate(10, wy);
+              ctx.rotate(car.steerVisual * 0.4);
+              ctx.fillStyle = '#0F172A';
+              ctx.fillRect(-4, -2.5, 8, 5);
+              ctx.restore();
+            }
+
+            // Rear wing spoiler
+            ctx.fillStyle = '#1E293B';
+            ctx.fillRect(-19, -11, 5, 22);
+
+            // Sculpted body chassis
+            const bodyGrad = ctx.createLinearGradient(-16, -9, 18, 9);
+            bodyGrad.addColorStop(0, car.color);
+            bodyGrad.addColorStop(1, '#F8FAFC');
+            ctx.fillStyle = car.color;
+            ctx.beginPath();
+            ctx.moveTo(-16, -7);
+            ctx.lineTo(6, -8);
+            ctx.lineTo(19, -3);
+            ctx.lineTo(19, 3);
+            ctx.lineTo(6, 8);
+            ctx.lineTo(-16, 7);
+            ctx.closePath();
+            ctx.fill();
+
+            // Front wing
+            ctx.fillStyle = '#F8FAFC';
+            ctx.fillRect(15, -10, 4, 20);
+
+            // Cockpit & driver helmet
+            ctx.fillStyle = '#0F172A';
+            ctx.beginPath();
+            ctx.ellipse(-2, 0, 6, 4.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(-1, 0, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+
+            // Nameplate
+            ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+            const lw = ctx.measureText(car.name).width + 10;
+            ctx.beginPath();
+            ctx.roundRect(car.x - lw / 2, car.y - 31, lw, 16, 4);
+            ctx.fill();
+            ctx.fillStyle = '#F8FAFC';
+            ctx.fillText(car.name, car.x, car.y - 19);
+          }
+
+          // Overhead Start/Finish Steel Gantry Bridge (drawn above cars!)
+          ctx.save();
+          ctx.translate(TRACK_WAYPOINTS[0].x, TRACK_WAYPOINTS[0].y);
+          ctx.fillStyle = 'rgba(0,0,0,0.28)';
+          ctx.fillRect(4, -64, 16, 128);
           ctx.fillStyle = '#1E293B';
-          ctx.fillRect(-19, -11, 5, 22);
-
-          // Sculpted body chassis
-          const bodyGrad = ctx.createLinearGradient(-16, -9, 18, 9);
-          bodyGrad.addColorStop(0, car.color);
-          bodyGrad.addColorStop(1, '#F8FAFC');
-          ctx.fillStyle = car.color;
-          ctx.beginPath();
-          ctx.moveTo(-16, -7);
-          ctx.lineTo(6, -8);
-          ctx.lineTo(19, -3);
-          ctx.lineTo(19, 3);
-          ctx.lineTo(6, 8);
-          ctx.lineTo(-16, 7);
-          ctx.closePath();
-          ctx.fill();
-
-          // Front wing
-          ctx.fillStyle = '#F8FAFC';
-          ctx.fillRect(15, -10, 4, 20);
-
-          // Cockpit & driver helmet
-          ctx.fillStyle = '#0F172A';
-          ctx.beginPath();
-          ctx.ellipse(-2, 0, 6, 4.5, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#FFFFFF';
-          ctx.beginPath();
-          ctx.arc(-1, 0, 3.2, 0, Math.PI * 2);
-          ctx.fill();
-
+          ctx.fillRect(-6, -66, 12, 132);
+          ctx.fillStyle = '#FF5A36';
+          ctx.fillRect(-4, -54, 8, 108);
           ctx.restore();
-
-          // Nameplate
-          ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
-          const lw = ctx.measureText(car.name).width + 10;
-          ctx.beginPath();
-          ctx.roundRect(car.x - lw / 2, car.y - 31, lw, 16, 4);
-          ctx.fill();
-          ctx.fillStyle = '#F8FAFC';
-          ctx.fillText(car.name, car.x, car.y - 19);
         }
-
-        // Overhead Start/Finish Steel Gantry Bridge (drawn above cars!)
-        ctx.save();
-        ctx.translate(TRACK_WAYPOINTS[0].x, TRACK_WAYPOINTS[0].y);
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
-        ctx.fillRect(4, -64, 16, 128);
-        ctx.fillStyle = '#1E293B';
-        ctx.fillRect(-6, -66, 12, 132);
-        ctx.fillStyle = '#FF5A36';
-        ctx.fillRect(-4, -54, 8, 108);
-        ctx.restore();
       }
 
       rafId = requestAnimationFrame(frame);
@@ -700,6 +713,7 @@ export function TurboRacerGame({
 
     rafId = requestAnimationFrame(frame);
     return () => {
+      stage?.dispose();
       cancelled = true;
       cancelAnimationFrame(rafId);
     };

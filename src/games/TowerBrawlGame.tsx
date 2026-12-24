@@ -1,3 +1,6 @@
+import { stageFor } from '../shared/arena/stage';
+import { character } from '../shared/arena/characters';
+import { landscape, rampart, embers } from '../shared/arena/outdoors';
 import { useEffect, useRef } from 'react';
 import {
   ControllerHudUpdate,
@@ -227,6 +230,11 @@ export function TowerBrawlGame({
       promptDetail: 'Move, Double-Jump & Smash rivals off the sky tower!',
     });
 
+    const stage = stageFor(canvasRef.current, 'dusk');
+    if (stage) {
+      landscape(stage);
+      for (const p of PLATFORMS) rampart(stage, p.x, p.y, p.w, p.h);
+    }
     const frame = (now: number) => {
       if (finished) return;
       const dt = Math.min(0.035, (now - lastTime) / 1000);
@@ -438,151 +446,167 @@ export function TowerBrawlGame({
         }
       }
 
-      // RENDER SKY CASTLE ARENA
-      ctx.save();
-      if (screenShake > 0.2) {
-        ctx.translate(
-          (Math.random() - 0.5) * screenShake,
-          (Math.random() - 0.5) * screenShake
-        );
-      }
+      if (stage) {
+        stage.begin(now);
+        fighters.forEach((f, i) => {
+          if (f.stocks <= 0 || f.respawnTimer > 0) return;
+          const force = Math.sin(f.attackTimer / .22 * Math.PI);
+          character(stage, { ...f, y: f.y + f.radius, angle: f.facing === 1 ? 0 : Math.PI }, i, 'knight', force, 0, .9);
+          if (f.invulnTimer > 0) stage.prop('shield'+i, 'hoop', stage.neon(f.color), f.x, stage.y(f.y), 0, 84, 40, 84).rotation.x = 1.5;
+          if (force > .1) for (let j = -9; j < 10; j++) {
+            stage.dot(f.x + f.facing * Math.cos(j/10) * 72, stage.y(f.y) + Math.sin(j/10) * 60, 24, 6 * force, 0xffd35c);
+          }
+        });
+        embers(stage);
+        stage.particles(sparks);
+        stage.draw(screenShake);
+      } else {
+        // RENDER SKY CASTLE ARENA
+        ctx.save();
+        if (screenShake > 0.2) {
+          ctx.translate(
+            (Math.random() - 0.5) * screenShake,
+            (Math.random() - 0.5) * screenShake
+          );
+        }
 
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-      skyGrad.addColorStop(0, '#070B14');
-      skyGrad.addColorStop(0.55, '#111827');
-      skyGrad.addColorStop(1, '#2B142C');
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
+        skyGrad.addColorStop(0, '#070B14');
+        skyGrad.addColorStop(0.55, '#111827');
+        skyGrad.addColorStop(1, '#2B142C');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-      // Atmospheric Horizon Sun-Glow + Distant Sky-Temple Buttresses
-      const horizonGlow = ctx.createRadialGradient(CANVAS_W * 0.5, CANVAS_H * 0.9, 20, CANVAS_W * 0.5, CANVAS_H * 0.9, 540);
-      horizonGlow.addColorStop(0, 'rgba(249, 115, 22, 0.25)');
-      horizonGlow.addColorStop(0.6, 'rgba(139, 92, 246, 0.12)');
-      horizonGlow.addColorStop(1, 'rgba(7, 11, 20, 0)');
-      ctx.fillStyle = horizonGlow;
-      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+        // Atmospheric Horizon Sun-Glow + Distant Sky-Temple Buttresses
+        const horizonGlow = ctx.createRadialGradient(CANVAS_W * 0.5, CANVAS_H * 0.9, 20, CANVAS_W * 0.5, CANVAS_H * 0.9, 540);
+        horizonGlow.addColorStop(0, 'rgba(249, 115, 22, 0.25)');
+        horizonGlow.addColorStop(0.6, 'rgba(139, 92, 246, 0.12)');
+        horizonGlow.addColorStop(1, 'rgba(7, 11, 20, 0)');
+        ctx.fillStyle = horizonGlow;
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
-      ctx.fillRect(85, 160, 75, 460);
-      ctx.fillRect(1020, 180, 90, 440);
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
-      ctx.fillRect(118, 180, 8, 420);
-      ctx.fillRect(1062, 200, 8, 400);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+        ctx.fillRect(85, 160, 75, 460);
+        ctx.fillRect(1020, 180, 90, 440);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+        ctx.fillRect(118, 180, 8, 420);
+        ctx.fillRect(1062, 200, 8, 400);
 
-      // Drifting High-Altitude Mist Layers
-      ctx.fillStyle = 'rgba(255,255,255,0.04)';
-      for (let c = 0; c < 4; c++) {
-        const cx = ((c * 340 + elapsedSec * 14) % (CANVAS_W + 240)) - 120;
-        const cy = 110 + (c % 2) * 80;
-        ctx.beginPath();
-        ctx.ellipse(cx + 90, cy + 12, 115, 14, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Metallic & Stone Platforms with Rim Bevels
-      for (const plat of PLATFORMS) {
-        if (plat.isMain) {
-          const stone = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h + 40);
-          stone.addColorStop(0, '#475569');
-          stone.addColorStop(0.35, '#1E293B');
-          stone.addColorStop(1, '#0B111E');
-          ctx.fillStyle = stone;
+        // Drifting High-Altitude Mist Layers
+        ctx.fillStyle = 'rgba(255,255,255,0.04)';
+        for (let c = 0; c < 4; c++) {
+          const cx = ((c * 340 + elapsedSec * 14) % (CANVAS_W + 240)) - 120;
+          const cy = 110 + (c % 2) * 80;
           ctx.beginPath();
-          ctx.roundRect(plat.x, plat.y, plat.w, plat.h + 22, 10);
+          ctx.ellipse(cx + 90, cy + 12, 115, 14, 0, 0, Math.PI * 2);
           ctx.fill();
+        }
 
-          // Rim Trim & Under-Glow
-          ctx.fillStyle = '#059669';
+        // Metallic & Stone Platforms with Rim Bevels
+        for (const plat of PLATFORMS) {
+          if (plat.isMain) {
+            const stone = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h + 40);
+            stone.addColorStop(0, '#475569');
+            stone.addColorStop(0.35, '#1E293B');
+            stone.addColorStop(1, '#0B111E');
+            ctx.fillStyle = stone;
+            ctx.beginPath();
+            ctx.roundRect(plat.x, plat.y, plat.w, plat.h + 22, 10);
+            ctx.fill();
+
+            // Rim Trim & Under-Glow
+            ctx.fillStyle = '#059669';
+            ctx.beginPath();
+            ctx.roundRect(plat.x, plat.y, plat.w, 6, [8, 8, 0, 0]);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(plat.x + 1, plat.y + 1, plat.w - 2, plat.h + 20);
+          } else {
+            const ledgeGrad = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h);
+            ledgeGrad.addColorStop(0, '#334155');
+            ledgeGrad.addColorStop(1, '#0F172A');
+            ctx.fillStyle = ledgeGrad;
+            ctx.beginPath();
+            ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
+            ctx.fill();
+            ctx.fillStyle = '#38BDF8';
+            ctx.fillRect(plat.x + 4, plat.y, plat.w - 8, 3);
+          }
+        }
+
+        // Sparks
+        for (const sp of sparks) {
+          ctx.globalAlpha = Math.max(0, sp.life / sp.maxLife);
+          ctx.fillStyle = sp.color;
           ctx.beginPath();
-          ctx.roundRect(plat.x, plat.y, plat.w, 6, [8, 8, 0, 0]);
+          ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(plat.x + 1, plat.y + 1, plat.w - 2, plat.h + 20);
-        } else {
-          const ledgeGrad = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h);
-          ledgeGrad.addColorStop(0, '#334155');
-          ledgeGrad.addColorStop(1, '#0F172A');
-          ctx.fillStyle = ledgeGrad;
+        }
+        ctx.globalAlpha = 1;
+
+        // Armored Metallic Fighters
+        for (const f of fighters) {
+          if (f.stocks <= 0 || f.respawnTimer > 0) continue;
+          if (f.invulnTimer > 0 && Math.floor(now / 80) % 2 === 0) continue;
+
+          ctx.save();
+          ctx.translate(f.x, f.y);
+
+          // Energy Smash Slash Arc
+          if (f.attackTimer > 0) {
+            ctx.strokeStyle = '#FBBF24';
+            ctx.lineWidth = 8;
+            ctx.beginPath();
+            const startA = f.facing === 1 ? -0.95 : Math.PI - 0.95;
+            const endA = f.facing === 1 ? 0.95 : Math.PI + 0.95;
+            ctx.arc(f.facing * 14, 0, 48, startA, endA);
+            ctx.stroke();
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(f.facing * 14, 0, 48, startA, endA);
+            ctx.stroke();
+          }
+
+          // Brushed-Metal Exosuit Sphere with Specular Gradient
+          const armorGrad = ctx.createRadialGradient(-7, -8, 2, 0, 0, f.radius);
+          armorGrad.addColorStop(0, '#F8FAFC');
+          armorGrad.addColorStop(0.28, f.color);
+          armorGrad.addColorStop(1, '#0F172A');
+          ctx.fillStyle = armorGrad;
           ctx.beginPath();
-          ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
+          ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Tactical Helmet Visor Slit
+          ctx.fillStyle = '#020617';
+          ctx.beginPath();
+          ctx.roundRect(f.facing * 5 - 10, -8, 20, 9, 3);
           ctx.fill();
           ctx.fillStyle = '#38BDF8';
-          ctx.fillRect(plat.x + 4, plat.y, plat.w - 8, 3);
-        }
-      }
-
-      // Sparks
-      for (const sp of sparks) {
-        ctx.globalAlpha = Math.max(0, sp.life / sp.maxLife);
-        ctx.fillStyle = sp.color;
-        ctx.beginPath();
-        ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-
-      // Armored Metallic Fighters
-      for (const f of fighters) {
-        if (f.stocks <= 0 || f.respawnTimer > 0) continue;
-        if (f.invulnTimer > 0 && Math.floor(now / 80) % 2 === 0) continue;
-
-        ctx.save();
-        ctx.translate(f.x, f.y);
-
-        // Energy Smash Slash Arc
-        if (f.attackTimer > 0) {
-          ctx.strokeStyle = '#FBBF24';
-          ctx.lineWidth = 8;
           ctx.beginPath();
-          const startA = f.facing === 1 ? -0.95 : Math.PI - 0.95;
-          const endA = f.facing === 1 ? 0.95 : Math.PI + 0.95;
-          ctx.arc(f.facing * 14, 0, 48, startA, endA);
-          ctx.stroke();
-          ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 3;
+          ctx.roundRect(f.facing * 6 - 7, -5.5, 14, 3.5, 1.5);
+          ctx.fill();
+
+          // Nameplate above head
+          ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+          ctx.textAlign = 'center';
+          const pillW = ctx.measureText(f.name).width + 12;
+          ctx.fillStyle = 'rgba(11, 15, 23, 0.85)';
           ctx.beginPath();
-          ctx.arc(f.facing * 14, 0, 48, startA, endA);
-          ctx.stroke();
+          ctx.roundRect(-pillW / 2, -f.radius - 26, pillW, 17, 5);
+          ctx.fill();
+          ctx.fillStyle = '#F8FAFC';
+          ctx.fillText(f.name, 0, -f.radius - 14);
+          ctx.restore();
         }
 
-        // Brushed-Metal Exosuit Sphere with Specular Gradient
-        const armorGrad = ctx.createRadialGradient(-7, -8, 2, 0, 0, f.radius);
-        armorGrad.addColorStop(0, '#F8FAFC');
-        armorGrad.addColorStop(0.28, f.color);
-        armorGrad.addColorStop(1, '#0F172A');
-        ctx.fillStyle = armorGrad;
-        ctx.beginPath();
-        ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        // Tactical Helmet Visor Slit
-        ctx.fillStyle = '#020617';
-        ctx.beginPath();
-        ctx.roundRect(f.facing * 5 - 10, -8, 20, 9, 3);
-        ctx.fill();
-        ctx.fillStyle = '#38BDF8';
-        ctx.beginPath();
-        ctx.roundRect(f.facing * 6 - 7, -5.5, 14, 3.5, 1.5);
-        ctx.fill();
-
-        // Nameplate above head
-        ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
-        ctx.textAlign = 'center';
-        const pillW = ctx.measureText(f.name).width + 12;
-        ctx.fillStyle = 'rgba(11, 15, 23, 0.85)';
-        ctx.beginPath();
-        ctx.roundRect(-pillW / 2, -f.radius - 26, pillW, 17, 5);
-        ctx.fill();
-        ctx.fillStyle = '#F8FAFC';
-        ctx.fillText(f.name, 0, -f.radius - 14);
         ctx.restore();
       }
-
-      ctx.restore();
 
       // HUD Top Banner + Bottom Fighter Cards
       ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
@@ -663,6 +687,7 @@ export function TowerBrawlGame({
 
     rafId = requestAnimationFrame(frame);
     return () => {
+      stage?.dispose();
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

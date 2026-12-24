@@ -1,3 +1,5 @@
+import { stageFor } from '../shared/arena/stage';
+import { highway } from '../shared/arena/tables';
 import { useEffect, useRef } from 'react';
 import {
   ControllerButtonId,
@@ -236,6 +238,7 @@ export function BeatDropGame({
     let lastTime = startTime;
     let rafId = 0;
 
+    const stage = stageFor(canvasRef.current, 'night');
     const frame = (now: number) => {
       if (finished) return;
       const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -319,103 +322,109 @@ export function BeatDropGame({
         }
       }
 
-      // RENDER HIGHWAY
-      const bg = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-      bg.addColorStop(0, '#0B0D18');
-      bg.addColorStop(0.6, '#15122B');
-      bg.addColorStop(1, '#1E1130');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      if (stage) {
+        stage.begin(now);
+        highway(stage, LANES, notes, laneFlash, elapsed, NOTE_TRAVEL_MS, START_Y, HIT_Y);
+        stage.draw();
+      } else {
+        // RENDER HIGHWAY
+        const bg = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
+        bg.addColorStop(0, '#0B0D18');
+        bg.addColorStop(0.6, '#15122B');
+        bg.addColorStop(1, '#1E1130');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-      // Animated equalizer bars in background
-      const beatPhase = (elapsed % beatMs) / beatMs;
-      const pulse = 1 - beatPhase;
-      for (let i = 0; i < 24; i++) {
-        const bx = 50 + i * 48;
-        const barH = 30 + Math.abs(Math.sin(i * 0.7 + elapsed * 0.004)) * 90 * (0.4 + pulse * 0.6);
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(236, 72, 153, 0.14)' : 'rgba(59, 130, 246, 0.14)';
-        ctx.fillRect(bx, CANVAS_H - barH, 28, barH);
-      }
-
-      // 4-Lane Synth Highway
-      const highwayW = 540;
-      const laneW = highwayW / 4;
-      const hx = (CANVAS_W - highwayW) / 2;
-
-      ctx.fillStyle = 'rgba(11, 15, 25, 0.88)';
-      ctx.fillRect(hx, START_Y, highwayW, CANVAS_H - START_Y - 24);
-      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(hx, START_Y, highwayW, CANVAS_H - START_Y - 24);
-
-      for (let l = 0; l < 4; l++) {
-        const lx = hx + l * laneW;
-        if (laneFlash[l] > 0) {
-          ctx.fillStyle = LANES[l].glow.replace('0.45', String(0.25 * laneFlash[l]));
-          ctx.fillRect(lx, START_Y, laneW, CANVAS_H - START_Y - 24);
+        // Animated equalizer bars in background
+        const beatPhase = (elapsed % beatMs) / beatMs;
+        const pulse = 1 - beatPhase;
+        for (let i = 0; i < 24; i++) {
+          const bx = 50 + i * 48;
+          const barH = 30 + Math.abs(Math.sin(i * 0.7 + elapsed * 0.004)) * 90 * (0.4 + pulse * 0.6);
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(236, 72, 153, 0.14)' : 'rgba(59, 130, 246, 0.14)';
+          ctx.fillRect(bx, CANVAS_H - barH, 28, barH);
         }
-        if (l > 0) {
-          ctx.strokeStyle = 'rgba(255,255,255,0.09)';
-          ctx.beginPath();
-          ctx.moveTo(lx, START_Y);
-          ctx.lineTo(lx, CANVAS_H - 24);
-          ctx.stroke();
-        }
-      }
 
-      // Target Receptor Line
-      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(hx, HIT_Y);
-      ctx.lineTo(hx + highwayW, HIT_Y);
-      ctx.stroke();
+        // 4-Lane Synth Highway
+        const highwayW = 540;
+        const laneW = highwayW / 4;
+        const hx = (CANVAS_W - highwayW) / 2;
 
-      for (let l = 0; l < 4; l++) {
-        const cx = hx + l * laneW + laneW / 2;
-        const lane = LANES[l];
-        ctx.save();
-        ctx.fillStyle = laneFlash[l] > 0.1 ? lane.color : '#141927';
-        ctx.strokeStyle = lane.color;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(cx, HIT_Y, 34 + laneFlash[l] * 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = '800 22px Outfit, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(lane.label, cx, HIT_Y);
-        ctx.restore();
-      }
-
-      // Falling Notes
-      for (const n of notes) {
-        const dtMs = n.targetTimeMs - elapsed;
-        if (dtMs < -220 || dtMs > NOTE_TRAVEL_MS) continue;
-        const progress = 1 - dtMs / NOTE_TRAVEL_MS;
-        const ny = START_Y + progress * (HIT_Y - START_Y);
-        const cx = hx + n.lane * laneW + laneW / 2;
-        const lane = LANES[n.lane];
-
-        ctx.save();
-        ctx.shadowColor = lane.color;
-        ctx.shadowBlur = 18;
-        ctx.fillStyle = lane.color;
-        ctx.beginPath();
-        ctx.roundRect(cx - 42, ny - 14, 84, 28, 12);
-        ctx.fill();
-        ctx.strokeStyle = '#FFFFFF';
+        ctx.fillStyle = 'rgba(11, 15, 25, 0.88)';
+        ctx.fillRect(hx, START_Y, highwayW, CANVAS_H - START_Y - 24);
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
         ctx.lineWidth = 2;
+        ctx.strokeRect(hx, START_Y, highwayW, CANVAS_H - START_Y - 24);
+
+        for (let l = 0; l < 4; l++) {
+          const lx = hx + l * laneW;
+          if (laneFlash[l] > 0) {
+            ctx.fillStyle = LANES[l].glow.replace('0.45', String(0.25 * laneFlash[l]));
+            ctx.fillRect(lx, START_Y, laneW, CANVAS_H - START_Y - 24);
+          }
+          if (l > 0) {
+            ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+            ctx.beginPath();
+            ctx.moveTo(lx, START_Y);
+            ctx.lineTo(lx, CANVAS_H - 24);
+            ctx.stroke();
+          }
+        }
+
+        // Target Receptor Line
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(hx, HIT_Y);
+        ctx.lineTo(hx + highwayW, HIT_Y);
         ctx.stroke();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = '700 15px Outfit, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(lane.label, cx, ny);
-        ctx.restore();
+
+        for (let l = 0; l < 4; l++) {
+          const cx = hx + l * laneW + laneW / 2;
+          const lane = LANES[l];
+          ctx.save();
+          ctx.fillStyle = laneFlash[l] > 0.1 ? lane.color : '#141927';
+          ctx.strokeStyle = lane.color;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(cx, HIT_Y, 34 + laneFlash[l] * 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 22px Outfit, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(lane.label, cx, HIT_Y);
+          ctx.restore();
+        }
+
+        // Falling Notes
+        for (const n of notes) {
+          const dtMs = n.targetTimeMs - elapsed;
+          if (dtMs < -220 || dtMs > NOTE_TRAVEL_MS) continue;
+          const progress = 1 - dtMs / NOTE_TRAVEL_MS;
+          const ny = START_Y + progress * (HIT_Y - START_Y);
+          const cx = hx + n.lane * laneW + laneW / 2;
+          const lane = LANES[n.lane];
+
+          ctx.save();
+          ctx.shadowColor = lane.color;
+          ctx.shadowBlur = 18;
+          ctx.fillStyle = lane.color;
+          ctx.beginPath();
+          ctx.roundRect(cx - 42, ny - 14, 84, 28, 12);
+          ctx.fill();
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '700 15px Outfit, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(lane.label, cx, ny);
+          ctx.restore();
+        }
       }
 
       // Top Track Progress Bar
@@ -495,6 +504,7 @@ export function BeatDropGame({
 
     rafId = requestAnimationFrame(frame);
     return () => {
+      stage?.dispose();
       cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
     };

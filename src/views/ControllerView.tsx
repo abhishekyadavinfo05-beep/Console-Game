@@ -1,3 +1,4 @@
+import land from '../shared/land.json';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -544,6 +545,8 @@ export function ControllerView({
   return (
     <div
       className={`${liveHeightClass} bg-[#0B0E14] text-[#F0F4F8] flex flex-col overflow-hidden relative`}
+      data-controller-phase={room.phase}
+      data-controller-game={room.activeGame}
       style={{ borderTop: `4px solid ${player.color}` }}
     >
       {/* AirConsole Signature Header Bar with || Menu, Player Color Badge & Room Code */}
@@ -1651,15 +1654,9 @@ export function ControllerView({
                   <line key={x} x1={x} y1="0" x2={x} y2="500" />
                 ))}
               </g>
-              <g fill="#1D4E5F" stroke="#38BDF8" strokeWidth="2" opacity="0.95">
-                <polygon points="105,85 275,75 330,150 285,220 225,245 160,185" />
-                <polygon points="270,255 365,270 405,345 350,445 305,410 280,320" />
-                <polygon points="460,95 570,85 590,155 515,175 465,155" />
-                <polygon points="465,190 580,195 620,275 565,395 505,365 465,260" />
-                <polygon points="585,80 875,95 900,205 795,265 685,255 600,195" />
-                <polygon points="845,165 872,155 866,195 842,195" />
-                <polygon points="790,325 915,320 925,405 835,415 785,375" />
-              </g>
+              <g fill="#287b78" stroke="#4bd2e4" strokeWidth="0.7">
+              {land.map((points,i)=><polygon key={i} points={points}/> )}
+            </g>
             </svg>
 
             {localPin && (

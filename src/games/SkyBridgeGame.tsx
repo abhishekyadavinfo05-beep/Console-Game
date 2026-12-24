@@ -1,3 +1,4 @@
+import { balloons, scenery, sparks } from '../shared/course';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
@@ -104,8 +105,8 @@ export function SkyBridgeGame({
         bloomStrength: 0.28,
         bloomThreshold: 0.86,
         skyDome: {
-          zenithColor: 0x1e4e8c,
-          horizonColor: 0xe6d8c3,
+          zenithColor: 0x1262eb,
+          horizonColor: 0x49ceff,
           sunColor: 0xffe4b5,
           sunDir: [0.42, 0.32, -0.85],
         },
@@ -126,8 +127,8 @@ export function SkyBridgeGame({
     for (let i = 0; i < cloudCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       dummy.position.set(
-        side * (11 + (i % 6) * 5.5),
-        -4 + (i % 5) * 2.2,
+        side * (23 + (i % 6) * 5.5),
+        -14 + (i % 5) * 2.4,
         -i * 4.5 + 15
       );
       const sc = 4.5 + (i % 4) * 2.1;
@@ -158,9 +159,30 @@ export function SkyBridgeGame({
     bridgeDeck.receiveShadow = true;
     scene.add(bridgeDeck);
 
-    // Carved Limestone Parapets & Moss Trim
-    const curbMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.88 });
-    const mossMat = new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.92 });
+    const park = scenery(scene);
+    const glitter = sparks(scene);
+    for(let i=0;i<47;i++){
+      const z=9-i*3;
+      for(let lane=-1;lane<2;lane++) {
+        park.put('pad',(lane+i)%2?0x17b9dd:0x2094f4,lane*3.06,-.12,z,3.05,.38,2.98);
+      }
+      for(const side of [-1,1]) {
+        if (i%3===0) park.put('block',0xfefcf5,side*.64,.076,z,1.54,.02,.38,-side*.6);
+        if (i%5===0) balloons(park,side*(13+i%7),3+i%9,z,i%2?0xff4264:0xffca13,1);
+      }
+    }
+    for(let i=0;i<6;i++) {
+      const z=-18-i*16;
+      for(const side of [-1,1]) {
+        park.put('pole',0xff2a85,side*5.2,3.3,z,.65,6.6,.65);
+        park.put('ball',0xffdc18,side*5.2,6.52,z,1.18,1.18,1.18);
+      }
+      park.put('pole',0x6646ed,0,6.48,z,.57,10.4,.57,0,Math.PI/2);
+    }
+    park.finish();
+    // Padded safety rails
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0xcd2355, roughness: 0.88 });
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0xffbc00, roughness: 0.92 });
     for (const sx of [-(BRIDGE_HALF_W + 0.45), BRIDGE_HALF_W + 0.45]) {
       const curb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.15, STAGE_LEN + 30), curbMat);
       curb.position.set(sx, -0.24, -STAGE_LEN / 2);
@@ -171,11 +193,11 @@ export function SkyBridgeGame({
 
     // Medieval Limestone Citadel Keep at Finish Line
     const citadelWallMat = new THREE.MeshStandardMaterial({
-      color: 0x78716c,
+      color: 0xffbc47,
       roughness: 0.9,
     });
     const slateRoofMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
+      color: 0xc32ee5,
       roughness: 0.65,
       metalness: 0.2,
     });
@@ -214,7 +236,7 @@ export function SkyBridgeGame({
     for (let h = 0; h < 6; h++) {
       const hz = -18 - h * 16;
       const pivot = new THREE.Group();
-      pivot.position.set(0, 7.2, hz);
+      pivot.position.set(0, 6.48, hz);
 
       const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.6, 16), steelMat);
       hub.rotation.x = Math.PI / 2;
@@ -222,19 +244,24 @@ export function SkyBridgeGame({
       const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 5.2, 12), steelMat);
       arm.position.y = -2.6;
 
-      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.84, 2.8, 18), steelMat);
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.84, 2.8, 24), new THREE.MeshStandardMaterial({color:0xf42679, roughness:.38}));
       head.rotation.z = Math.PI / 2;
       head.position.y = -5.4;
       head.castShadow = true;
 
       const edgeBand = new THREE.Mesh(
         new THREE.CylinderGeometry(0.87, 0.87, 0.35, 18),
-        new THREE.MeshStandardMaterial({ color: 0xb91c1c, emissive: 0xef4444, emissiveIntensity: 1.1 })
+        new THREE.MeshStandardMaterial({ color: 0xffdb26, roughness:.4 })
       );
       edgeBand.rotation.z = Math.PI / 2;
       edgeBand.position.y = -5.4;
 
       pivot.add(hub, arm, head, edgeBand);
+      for(const side of [-1,1]) {
+        const stripe=edgeBand.clone();
+        stripe.position.x=side*1.16;
+        pivot.add(stripe);
+      }
       scene.add(pivot);
       hammers.push({ pivot, z: hz, phase: h * 1.15, speed: 2.2 + (h % 3) * 0.45 });
     }
@@ -304,14 +331,16 @@ export function SkyBridgeGame({
         r.x = -2.4 + (idx % 4) * 1.6;
         r.y = 0;
         r.vy = 0;
-        r.z = 3;
+        r.z = 3 + Math.floor(idx / 4)*1.5;
         r.stunTimer = 0;
       });
     };
 
+    resetStagePositions();
     const stopLoop = startLoop((dt, elapsed) => {
       if (finished) return;
       clock += dt;
+      glitter.update(dt);
 
       // Animate hammers
       for (const h of hammers) {
@@ -395,6 +424,13 @@ export function SkyBridgeGame({
           r.z -= fwdSpeed * dt;
         }
 
+        for(let j=0;j<i;j++){
+          const other=runners[j];
+          if(Math.abs(other.z-r.z)<.92 && Math.abs(other.x-r.x)<.95 && Math.abs(other.y-r.y)<1) {
+            const away = other.x>r.x ? -1 : 1;
+            r.x = THREE.MathUtils.clamp(other.x+away*.95,-3.8,3.8);
+          }
+        }
         // Vertical jump physics
         r.vy -= 26 * dt;
         r.y += r.vy * dt;
@@ -404,12 +440,13 @@ export function SkyBridgeGame({
         }
 
         // Check hammer collision
-        if (r.stunTimer <= 0 && r.y < 1.35) {
+        if (r.stunTimer <= 0 && r.y < 2.1) {
           for (const h of hammers) {
             if (Math.abs(r.z - h.z) < 1.45) {
               const headX = Math.sin(h.pivot.rotation.z) * 5.4;
-              const headY = 7.2 - Math.cos(h.pivot.rotation.z) * 5.4;
-              if (Math.abs(r.x - headX) < 1.6 && headY < 2.3) {
+              const headY = 6.48 - Math.cos(h.pivot.rotation.z) * 5.4;
+              if (Math.abs(r.x - headX) < 1.6 && headY < r.y + 2.12 && headY > r.y - .8) {
+                glitter.emit(r.x,r.y+1,r.z,0xffea44,24,.12,5);
                 r.stunTimer = 0.75;
                 r.z += 3.5;
                 r.vy = 6;
@@ -420,12 +457,17 @@ export function SkyBridgeGame({
           }
         }
 
-        r.mesh.position.set(r.x, r.y, r.z);
+        r.mesh.position.set(r.x, r.y+.085+Math.abs(Math.sin(elapsed*14+i))*.055, r.z);
+        r.mesh.rotation.z = r.stunTimer > 0 ? r.stunTimer*Math.PI*2/.75 : .06*Math.sin(elapsed*14+i);
+        r.mesh.rotation.x = THREE.MathUtils.clamp(r.vy*.033,-.34,.24);
+        r.mesh.getObjectByName('leftArm')!.rotation.x = -r.legs[0].rotation.x;
+        r.mesh.getObjectByName('rightArm')!.rotation.x = r.legs[0].rotation.x;
         r.legs[0].rotation.x = Math.sin(elapsed * 14 + i) * 0.65;
         r.legs[1].rotation.x = -Math.sin(elapsed * 14 + i) * 0.65;
 
         // Check finish line
         if (r.z <= -STAGE_LEN) {
+          glitter.emit(r.x,2,r.z,0xffea44,75,.24,11);
           r.stars += 1;
           callout = `${r.name} Wins Stage ${stage}!`;
           stagePause = 2.0;
@@ -435,11 +477,13 @@ export function SkyBridgeGame({
       }
 
       // Camera tracks pack
-      const leadZ = Math.min(...runners.map((r) => r.z));
-      camera.position.x = THREE.MathUtils.damp(camera.position.x, 0, 4, dt);
-      camera.position.y = 6.2;
-      camera.position.z = leadZ + 11.5;
-      camera.lookAt(0, 1.4, leadZ - 14);
+      const leadZ = runners[0].z;
+      studio.keyLight.target.position.z = leadZ-10;
+      studio.keyLight.position.z = leadZ+16;
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, runners[0].x*.42, 4, dt);
+      camera.position.y = 4.45 + runners[0].y*.23;
+      camera.position.z = leadZ + 8.4;
+      camera.lookAt(0, .84, leadZ - 11);
 
       if (clock - lastUiSync > 0.1) {
         lastUiSync = clock;

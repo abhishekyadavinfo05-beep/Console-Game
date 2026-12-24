@@ -1,3 +1,4 @@
+import { scenery, sparks, contact } from '../shared/course';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
@@ -216,6 +217,19 @@ export function PocketGolfGame({
     rocks.frustumCulled = false;
     scene.add(rocks);
 
+    const peaks=scenery(scene);
+    const embers=sparks(scene,3);
+    for(const side of [-1,1]){
+      const x=side*17;
+      peaks.put('tip',0x452e42,x,7,-37,36,22,32);
+      peaks.put('tip',0xff4416,x,16.1,-37,7,4.3,6);
+      for(let i=0;i<16;i++){
+        const h=1+i*13%7;
+        peaks.put('pole',0x322335,side*(9+i%2),h/2-1,18-2.6*i,1.7,h,1.7);
+        peaks.put('pole',0xf47115,side*(9+i%2),h-1,18-2.6*i,1.6,.12,1.6);
+      }
+    }
+    peaks.finish();
     // Fairway Course Group (rebuilt per hole)
     const courseGroup = new THREE.Group();
     scene.add(courseGroup);
@@ -283,6 +297,9 @@ export function PocketGolfGame({
     );
     ballMesh.castShadow = true;
     scene.add(ballMesh);
+    const shadow=contact(scene,.36,.32,.025);
+    const seam=new THREE.Mesh(new THREE.TorusGeometry(.275,.012,5,32),new THREE.MeshStandardMaterial({color:0x2277aa}));
+    ballMesh.add(seam);
 
     const aimGroup = new THREE.Group();
     const arrowShaft = new THREE.Mesh(
@@ -292,6 +309,9 @@ export function PocketGolfGame({
     arrowShaft.rotation.x = -Math.PI / 2;
     arrowShaft.position.set(0, 0.16, -0.85);
     aimGroup.add(arrowShaft);
+    const guide=scenery(aimGroup);
+    for(let i=0;i<9;i++) guide.put('ball',0xfcffe2,0,.015,-1.5-.48*i,.116,.116,.116);
+    guide.finish(false);
     scene.add(aimGroup);
 
     let holeIdx = 0;
@@ -304,6 +324,12 @@ export function PocketGolfGame({
     let lastUiSync = 0;
 
     const buildHoleGeometry = (hIdx: number) => {
+      courseGroup.traverse(part=>{
+        if(part instanceof THREE.Mesh) {
+          part.geometry.dispose();
+          if(part.material!==borderMat && part.material!==turfMat)part.material.dispose();
+        }
+      });
       while (courseGroup.children.length > 0) {
         courseGroup.remove(courseGroup.children[0]);
       }
@@ -409,13 +435,20 @@ export function PocketGolfGame({
 
     loadHole(0);
 
-    const kb = { left: false, right: false, shoot: false };
+    const kb = { left: false, right: false, shoot: false, charge: 0, power: 0 };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') kb.left = true;
       if (e.code === 'ArrowRight' || e.code === 'KeyD') kb.right = true;
-      if (!e.repeat && e.code === 'Space') kb.shoot = true;
+      if (!e.repeat && e.code === 'Space' && phase==='AIM' && !roster[turnIdx].isBot) {
+        kb.charge = performance.now();
+      }
     };
     const onKeyUp = (e: KeyboardEvent) => {
+      if(e.code==='Space' && kb.charge) {
+        kb.power = Math.min(1,(performance.now()-kb.charge)/1100);
+        kb.charge=0;
+        kb.shoot=true;
+      }
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') kb.left = false;
       if (e.code === 'ArrowRight' || e.code === 'KeyD') kb.right = false;
     };
@@ -440,6 +473,8 @@ export function PocketGolfGame({
       syncTurnHud();
     };
 
+    camera.position.set(roster[0].x,5.2,roster[0].z+7.8);
+    let nextSpark=0;
     const stopLoop = startLoop((dt, elapsed) => {
       if (finished) return;
       const hole = HOLES[holeIdx];
@@ -450,7 +485,11 @@ export function PocketGolfGame({
       lavaPBR.bumpMap.offset.copy(lavaPBR.map.offset);
 
       const active = roster[turnIdx];
-
+      if(elapsed>nextSpark){
+        nextSpark=elapsed+.09;
+        embers.emit(Math.random()<.5?-6:6,.24,active.z-Math.random()*25,0xff9d28,3,.072,5);
+      }
+      embers.update(dt);
       if (phase === 'HOLE_DONE') {
         pauseTimer -= dt;
         if (pauseTimer <= 0) {
@@ -481,7 +520,7 @@ export function PocketGolfGame({
             const dz = hole.cup.z - active.z;
             const dist = Math.hypot(dx, dz);
             const ang = Math.atan2(-dx, -dz) + (Math.random() - 0.5) * 0.22;
-            const spd = Math.min(22, Math.max(7, dist * 0.82));
+            const spd = Math.min(22, Math.max(1, dist * 1.9));
             active.vx = -Math.sin(ang) * spd;
             active.vz = -Math.cos(ang) * spd;
             active.strokes += 1;
@@ -504,7 +543,7 @@ export function PocketGolfGame({
               const pwr = Math.max(0.18, Math.min(1, inp.puttPower));
               const dragTilt = inp.puttAngle ? Math.cos(inp.puttAngle) * 0.45 : 0;
               const finalAng = active.aimAngle - dragTilt;
-              const spd = 6 + pwr * 20;
+              const spd = pwr * 26;
               active.vx = -Math.sin(finalAng) * spd;
               active.vz = -Math.cos(finalAng) * spd;
               active.strokes += 1;
@@ -520,8 +559,9 @@ export function PocketGolfGame({
           if (kb.right) active.aimAngle -= 1.6 * dt;
           if (kb.shoot) {
             kb.shoot = false;
-            active.vx = -Math.sin(active.aimAngle) * 16.5;
-            active.vz = -Math.cos(active.aimAngle) * 16.5;
+            const speed = 1.5 + kb.power*24.5;
+            active.vx = -Math.sin(active.aimAngle) * speed;
+            active.vz = -Math.cos(active.aimAngle) * speed;
             active.strokes += 1;
             active.totalStrokes += 1;
             phase = 'ROLLING';
@@ -529,72 +569,83 @@ export function PocketGolfGame({
           }
         }
       } else if (phase === 'ROLLING') {
-        active.x += active.vx * dt;
-        active.z += active.vz * dt;
-        const damp = Math.exp(-1.9 * dt);
-        active.vx *= damp;
-        active.vz *= damp;
+        // Resolve fast putts in short segments to prevent tunneling through rails.
+        const steps=Math.max(1,Math.ceil(Math.hypot(active.vx,active.vz)*dt/.24));
+        const substep=dt/steps;
+        for(let iteration=0;iteration<steps;iteration++) {
+          active.x += active.vx * substep;
+          active.z += active.vz * substep;
+          const damp = Math.exp(-1.9 * substep);
+          active.vx *= damp;
+          active.vz *= damp;
 
-        const hw = hole.width / 2 - 0.35;
-        const hl = hole.length / 2 - 0.35;
-        if (active.x < -hw) {
-          active.x = -hw;
-          active.vx = Math.abs(active.vx) * 0.82;
-          sound.tick();
-        } else if (active.x > hw) {
-          active.x = hw;
-          active.vx = -Math.abs(active.vx) * 0.82;
-          sound.tick();
-        }
-        if (active.z < -hl) {
-          active.z = -hl;
-          active.vz = Math.abs(active.vz) * 0.82;
-          sound.tick();
-        } else if (active.z > hl) {
-          active.z = hl;
-          active.vz = -Math.abs(active.vz) * 0.82;
-          sound.tick();
-        }
-
-        // Wall AABB collisions
-        for (const w of hole.walls) {
-          const rx = w.w / 2 + 0.3;
-          const rz = w.d / 2 + 0.3;
-          if (Math.abs(active.x - w.x) < rx && Math.abs(active.z - w.z) < rz) {
-            const ox = rx - Math.abs(active.x - w.x);
-            const oz = rz - Math.abs(active.z - w.z);
-            if (ox < oz) {
-              active.x += active.x < w.x ? -ox : ox;
-              active.vx *= -0.82;
-            } else {
-              active.z += active.z < w.z ? -oz : oz;
-              active.vz *= -0.82;
-            }
+          const hw = hole.width / 2 - 0.35;
+          const hl = hole.length / 2 - 0.35;
+          if (active.x < -hw) {
+            active.x = -hw;
+            active.vx = Math.abs(active.vx) * 0.82;
+            sound.tick();
+          } else if (active.x > hw) {
+            active.x = hw;
+            active.vx = -Math.abs(active.vx) * 0.82;
             sound.tick();
           }
-        }
-
-        // Check cup sink
-        const distCup = Math.hypot(active.x - hole.cup.x, active.z - hole.cup.z);
-        if (distCup < 0.62 && Math.hypot(active.vx, active.vz) < 12) {
-          active.sunk = true;
-          sinkCounter += 1;
-          active.sinkOrder = sinkCounter;
-          sound.success();
-          if (!active.isBot) onVibrate(active.id, [30, 30, 50]);
-          advanceTurn();
-        } else if (Math.hypot(active.vx, active.vz) < 0.35) {
-          active.vx = 0;
-          active.vz = 0;
-          if (active.strokes >= 6) {
-            active.sunk = true;
+          if (active.z < -hl) {
+            active.z = -hl;
+            active.vz = Math.abs(active.vz) * 0.82;
+            sound.tick();
+          } else if (active.z > hl) {
+            active.z = hl;
+            active.vz = -Math.abs(active.vz) * 0.82;
+            sound.tick();
           }
-          advanceTurn();
+
+          // Wall AABB collisions
+          for (const w of hole.walls) {
+            const rx = w.w / 2 + 0.3;
+            const rz = w.d / 2 + 0.3;
+            if (Math.abs(active.x - w.x) < rx && Math.abs(active.z - w.z) < rz) {
+              const ox = rx - Math.abs(active.x - w.x);
+              const oz = rz - Math.abs(active.z - w.z);
+              if (ox < oz) {
+                active.x += active.x < w.x ? -ox : ox;
+                active.vx *= -0.82;
+              } else {
+                active.z += active.z < w.z ? -oz : oz;
+                active.vz *= -0.82;
+              }
+              sound.tick();
+            }
+          }
+
+          // Check cup sink
+          const distCup = Math.hypot(active.x - hole.cup.x, active.z - hole.cup.z);
+          if (distCup < 0.62 && Math.hypot(active.vx, active.vz) < 12) {
+            embers.emit(active.x,.5,active.z,0xffed4a,32,.09,4);
+            active.sunk = true;
+            sinkCounter += 1;
+            active.sinkOrder = sinkCounter;
+            sound.success();
+            if (!active.isBot) onVibrate(active.id, [30, 30, 50]);
+            advanceTurn();
+            break;
+          } else if (Math.hypot(active.vx, active.vz) < 0.35) {
+            active.vx = 0;
+            active.vz = 0;
+            if (active.strokes >= 6) {
+              active.sunk = true;
+            }
+            advanceTurn();
+            break;
+          }
         }
       }
 
       // Position ball & aim arrow + smooth chase camera
-      ballMesh.visible = !active.sunk;
+      shadow.visible=ballMesh.visible = !active.sunk;
+      shadow.position.set(active.x,.025,active.z);
+      ballMesh.rotation.x+=active.vz*dt/.28;
+      ballMesh.rotation.z-=active.vx*dt/.28;
       ballMesh.position.set(active.x, 0.28, active.z);
       aimGroup.visible = phase === 'AIM' && !active.sunk;
       aimGroup.position.set(active.x, 0.1, active.z);
@@ -605,7 +656,7 @@ export function PocketGolfGame({
       camera.position.x = THREE.MathUtils.damp(camera.position.x, camBackX, 5, dt);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, 4.8, 5, dt);
       camera.position.z = THREE.MathUtils.damp(camera.position.z, camBackZ, 5, dt);
-      camera.lookAt(active.x, 0.5, active.z - Math.cos(active.aimAngle) * 8);
+      camera.lookAt(active.x-Math.sin(active.aimAngle)*3.6, 0.5, active.z - Math.cos(active.aimAngle) * 3.6);
 
       if (elapsed - lastUiSync > 0.1) {
         lastUiSync = elapsed;
@@ -617,7 +668,7 @@ export function PocketGolfGame({
           activeName: active.name,
           activeColor: active.color,
           strokes: active.strokes + 1,
-          statusText: phase === 'ROLLING' ? 'Rolling...' : 'Shoot',
+          statusText: phase === 'ROLLING' ? 'Rolling...' : kb.charge ? 'Power '+Math.min(100, Math.round((performance.now()-kb.charge)/11))+'%' : 'Shoot',
         }));
       }
     });
@@ -677,7 +728,7 @@ export function PocketGolfGame({
 
       <div className="px-5 py-2.5 bg-[#12161C] border-t border-white/10 flex flex-wrap items-center justify-between text-xs text-slate-400">
         <span>Phone: Left/Right Arrows Aim · Pull Back Ball & Release</span>
-        <span>Keyboard: A/D Aim · Space Putt</span>
+        <span>Keyboard: A/D Aim · Hold Space for power · Release to putt</span>
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { balloons, contact, scenery, sparks } from '../shared/course';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
@@ -83,7 +84,7 @@ export function KartBlitzGame({
     try {
       studio = createStudioScene(mount, {
         skyColor: 0x1d6fa5,
-        fogColor: 0xd9c2a3,
+        fogColor: 0x9aefff,
         fogNear: 95,
         fogFar: 300,
         fov: 60,
@@ -95,8 +96,8 @@ export function KartBlitzGame({
         bloomStrength: 0.26,
         bloomThreshold: 0.88,
         skyDome: {
-          zenithColor: 0x1e4e79,
-          horizonColor: 0xe6ccb2,
+          zenithColor: 0x036afa,
+          horizonColor: 0x45d5ff,
           sunColor: 0xffe4b5,
           sunDir: [0.45, 0.32, -0.84],
         },
@@ -239,7 +240,7 @@ export function KartBlitzGame({
     const trunkGeo = new THREE.CylinderGeometry(0.28, 0.48, 5.2, 8);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3621, roughness: 0.9 });
     const leafGeo = new THREE.ConeGeometry(2.2, 5.8, 8);
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x1f4d2e, roughness: 0.82, flatShading: true });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x10a966, roughness: 0.82, flatShading: true });
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
     const leaves = new THREE.InstancedMesh(leafGeo, leafMat, treeCount);
     const rockGeo = new THREE.DodecahedronGeometry(1.9, 0);
@@ -279,12 +280,45 @@ export function KartBlitzGame({
     boulders.frustumCulled = false;
     scene.add(trunks, leaves, boulders);
 
+    const festival = scenery(scene);
+    const confetti = sparks(scene);
+    const colors = [0xff395d,0x17ceef,0xffba12,0x895bfa];
+    for(let i=0;i<SAMPLES;i++) {
+      const pt=curve.getPointAt(i/SAMPLES);
+      const tangent=curve.getTangentAt(i/SAMPLES);
+      const normal=new THREE.Vector3().crossVectors(tangent,up);
+      const angle=Math.atan2(tangent.x,tangent.z);
+      for(const side of [-1,1]) {
+        const edge=pt.clone().addScaledVector(normal,(TRACK_HALF_W+.35)*side);
+        festival.put('block',i%2?0xff2943:0xfffae1,edge.x,.105,edge.z,.81,.21,1.93,angle);
+        if(i%6===0) {
+          edge.addScaledVector(normal,side*2);
+          festival.put('pole',0xffffff,edge.x,1.9,edge.z,.11,3.8,.11);
+          festival.put('pad',colors[i/6%4],edge.x,3,edge.z,.9,1.7,.12,angle);
+        }
+      }
+    }
+    for(let i=0;i<20;i++){
+      const a=i*Math.PI/10, x=Math.cos(a),z=Math.sin(a);
+      festival.put('ball',i%2?0x49c483:0x77cc44,x*90,-1,z*90,34,24+(i*13)%27,31);
+      if(i%2) balloons(festival,x*49,12+i%8,z*48,colors[(i+1)/2%4],1+i%3*.3);
+    }
+    festival.finish();
+    const icon=document.createElement('canvas');
+    icon.height=icon.width=128;
+    const pen=icon.getContext('2d')!;
+    pen.fillStyle='#16affb';pen.fillRect(0,0,128,128);
+    pen.strokeStyle='#82fff3';pen.lineWidth=9;pen.strokeRect(4,4,120,120);
+    pen.fillStyle='white';pen.font='bold 100px sans-serif';pen.textAlign='center';pen.fillText('?',64,102);
+    const crateTexture=new THREE.CanvasTexture(icon);
+    crateTexture.colorSpace=THREE.SRGBColorSpace;
+
     // Mystery Item Boxes on track
     const itemBoxes: ItemBox3D[] = [];
     const boxMat = new THREE.MeshPhysicalMaterial({
-      color: 0x06b6d4,
+      map: crateTexture,
       emissive: 0x3b82f6,
-      emissiveIntensity: 0.75,
+      emissiveIntensity: 0.24,
       clearcoat: 1,
       roughness: 0.15,
     });
@@ -408,6 +442,8 @@ export function KartBlitzGame({
     const _tan = new THREE.Vector3();
     const _rt = new THREE.Vector3();
 
+    const turns = karts.map(k => { contact(k.mesh,1.12,1.75,.065); return 0; });
+    const forward = new THREE.Vector3();
     const stopLoop = startLoop((dt, elapsed) => {
       if (finishedAll) return;
 
@@ -472,6 +508,8 @@ export function KartBlitzGame({
               if (!k.isBot) onVibrate(k.id, [35, 20, 45]);
             }
 
+            turns[i]=THREE.MathUtils.damp(turns[i],steer,10,dt);
+            steer=turns[i];
             const targetSpd = k.spinTimer > 0 ? 0.04 : k.boostTimer > 0 ? 0.145 : 0.102;
             k.speed += (targetSpd - k.speed) * Math.min(1, dt * 3.5);
 
@@ -493,6 +531,8 @@ export function KartBlitzGame({
             for (const ib of itemBoxes) {
               if (ib.cooldown <= 0 && Math.abs(ib.t - k.t) < 0.018 && Math.abs(ib.lateral - k.lateral) < 0.35) {
                 ib.cooldown = 3.5;
+                const p=ib.mesh.position;
+                confetti.emit(p.x,p.y,p.z,0xffea24,23,.15,7);
                 ib.mesh.visible = false;
                 k.hasItem = true;
                 k.boostTimer = Math.max(k.boostTimer, 0.9);
@@ -504,26 +544,38 @@ export function KartBlitzGame({
             }
           }
 
-          curve.getPointAt(k.t, _pos);
-          curve.getTangentAt(k.t, _tan).normalize();
-          _rt.crossVectors(_tan, up).normalize();
-          k.mesh.position.copy(_pos).addScaledVector(_rt, k.lateral * TRACK_HALF_W);
-          k.mesh.lookAt(k.mesh.position.clone().add(_tan));
-          if (k.spinTimer > 0) k.mesh.rotateY(elapsed * 12);
-          for (const w of k.wheels) w.rotation.x -= k.speed * 140 * dt;
         }
       }
-
-      // Smooth 3D Chase Cam behind Lead Player Kart
+      // Keep presentation active during the countdown as well as the race.
+      karts.forEach((k,i) => {
+        curve.getPointAt(k.t, _pos);
+        curve.getTangentAt(k.t, _tan).normalize();
+        _rt.crossVectors(_tan, up).normalize();
+        k.mesh.position.copy(_pos).addScaledVector(_rt, k.lateral * TRACK_HALF_W);
+        k.mesh.lookAt(forward.copy(k.mesh.position).add(_tan));
+        k.mesh.rotateY(Math.PI - turns[i]*.18);
+        if (k.spinTimer > 0) k.mesh.rotateY(elapsed * 12);
+        for (const w of k.wheels) w.rotation.x -= k.speed * 1000 * dt;
+        if(k.boostTimer>0) {
+          const p=k.mesh.position;
+          confetti.emit(p.x,.38,p.z,0xff9821,3,.17);
+        }
+      });
+      confetti.update(dt);
       const hero = karts[0];
-      curve.getPointAt(hero.t, _pos);
-      curve.getTangentAt(hero.t, _tan).normalize();
-      const camTargetPos = hero.mesh.position
-        .clone()
-        .addScaledVector(_tan, -10.5)
-        .add(new THREE.Vector3(0, 4.8, 0));
-      camera.position.lerp(camTargetPos, Math.min(1, dt * 8));
-      camera.lookAt(hero.mesh.position.clone().addScaledVector(_tan, 12).add(new THREE.Vector3(0, 1.1, 0)));
+      const target=hero.mesh.position;
+      studio.keyLight.target.position.copy(target);
+      studio.keyLight.position.set(target.x+24,46,target.z+26);
+      curve.getTangentAt(hero.t, _tan);
+      const camTargetPos = _pos.copy(target).addScaledVector(_tan,-7.2);
+      camTargetPos.y=3.46;
+      camera.position.lerp(camTargetPos, started ? 1-Math.exp(-14*dt) : 1);
+      curve.getPointAt((hero.t+.027)%1,forward);
+      forward.y=.45;
+      camera.lookAt(forward);
+      camera.rotateZ(-turns[0]*.035);
+      camera.fov=THREE.MathUtils.damp(camera.fov,hero.boostTimer>0?74:62,7,dt);
+      camera.updateProjectionMatrix();
 
       const sorted = [...karts].sort((a, b) => {
         if (a.finished && b.finished) return a.finishTime - b.finishTime;

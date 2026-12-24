@@ -1,3 +1,4 @@
+import { PartyStage } from '../shared/arena/PartyStage';
 import { useEffect, useRef, useState } from 'react';
 import { Clock, Sparkles, ThumbsUp } from 'lucide-react';
 import {
@@ -235,7 +236,7 @@ export function BluffCardsGame({
     dealRound(0);
 
     const onKeyDown = (e: KeyboardEvent) => {
-      const idx = ['1', '2', '3', '4'].indexOf(e.key);
+      const idx = ['1','2','3','4','5','6','7','8'].indexOf(e.key);
       if (idx === -1) return;
       const firstHuman = s.roster.find((p) => !p.isBot);
       if (!firstHuman) return;
@@ -396,6 +397,16 @@ export function BluffCardsGame({
         </h2>
       </div>
 
+      <PartyStage kind="bluff" round={roundIdx+stage}
+        interactive={stage==='VOTE'||(stage==='PICK'&&roster[0]?.id==='local-kb')}
+        items={stage==='PICK'&&roster[0]?.id==='local-kb'?roster[0].hand.map((title,i)=>({
+          label:'Card '+(i+1),title,color:'#9b40df',raised:roster[0].chosenCard===title
+        })):roster.map((p,i)=>({
+          label:stage==='VOTE'?'Card '+(i+1):p.name,
+          title:stage==='PICK'?(p.chosenCard?'Locked in':'Choosing…'):p.chosenCard??'',
+          color:stage==='VOTE'?'#9b40df':p.color, raised:stage==='RESULT'?p.votesReceived>0:stage==='PICK'&&!!p.chosenCard,
+          detail:stage==='RESULT'?p.votesReceived+' votes':undefined
+        }))}>
       {/* Submitted White Punchline Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {roster.map((p, idx) => (
@@ -431,6 +442,7 @@ export function BluffCardsGame({
         ))}
       </div>
 
+      </PartyStage>
       {/* Leaderboard Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[...roster]

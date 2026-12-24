@@ -1,6 +1,10 @@
-import { useState } from 'react';
-import { BigScreenView } from './views/BigScreenView';
+import { lazy, Suspense, useState } from 'react';
 import { ControllerView } from './views/ControllerView';
+
+// Paired phones need only their controls and transport, not the game engines.
+const BigScreenView = lazy(async () => ({
+  default: (await import('./views/BigScreenView')).BigScreenView,
+}));
 
 function detectInitialMode(): { mode: 'screen' | 'controller'; roomCode: string } {
   if (typeof window === 'undefined') {
@@ -33,20 +37,17 @@ export default function App() {
   const [prefillRoom, setPrefillRoom] = useState<string>(initial.roomCode);
 
   if (mode === 'controller') {
-    return (
-      <ControllerView
-        initialRoomCode={prefillRoom}
-        onSwitchToBigScreen={() => setMode('screen')}
-      />
-    );
+    return <ControllerView initialRoomCode={prefillRoom} onSwitchToBigScreen={() => setMode('screen')} />;
   }
 
   return (
-    <BigScreenView
-      onSwitchToController={(roomCode) => {
-        if (roomCode) setPrefillRoom(roomCode);
-        setMode('controller');
-      }}
-    />
+    <Suspense fallback={<div className="p-6 text-white">Loading console…</div>}>
+      <BigScreenView
+        onSwitchToController={(roomCode) => {
+          if (roomCode) setPrefillRoom(roomCode);
+          setMode('controller');
+        }}
+      />
+    </Suspense>
   );
 }

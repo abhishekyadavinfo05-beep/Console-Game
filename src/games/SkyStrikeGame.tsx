@@ -1,3 +1,5 @@
+import { stageFor } from '../shared/arena/stage';
+import { bunkers, combat, traces } from '../shared/arena/arcade';
 import { useEffect, useRef, useState } from 'react';
 import {
   ControllerHudUpdate,
@@ -342,6 +344,11 @@ export function SkyStrikeGame({
       if (!tank.isBot) onVibrate(tank.id, 25);
     };
 
+    const stage = stageFor(canvasRef.current, 'warm');
+    if (stage) {
+      stage.floor(bgCanvas);
+      bunkers(stage, WALLS);
+    }
     const frame = (now: number) => {
       if (cancelled) return;
       const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -658,156 +665,164 @@ export function SkyStrikeGame({
         }
       }
 
-      const canvas = canvasRef.current;
-      const ctx = canvas?.getContext('2d');
-      if (canvas && ctx) {
-        ctx.drawImage(bgCanvas, 0, 0);
+      if (stage) {
+        stage.begin(now);
+        combat(stage, tanks, shells, crates, powerUps);
+        traces(stage, explosions);
+        stage.particles(particles);
+        stage.draw();
+      } else {
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext('2d');
+        if (canvas && ctx) {
+          ctx.drawImage(bgCanvas, 0, 0);
 
-        // Tank tread marks
-        for (const tr of treads) {
-          ctx.save();
-          ctx.translate(tr.x, tr.y);
-          ctx.rotate(tr.angle);
-          ctx.fillStyle = `rgba(15, 12, 9, ${tr.alpha})`;
-          ctx.fillRect(-10, -14, 16, 4);
-          ctx.fillRect(-10, 10, 16, 4);
-          ctx.restore();
-        }
+          // Tank tread marks
+          for (const tr of treads) {
+            ctx.save();
+            ctx.translate(tr.x, tr.y);
+            ctx.rotate(tr.angle);
+            ctx.fillStyle = `rgba(15, 12, 9, ${tr.alpha})`;
+            ctx.fillRect(-10, -14, 16, 4);
+            ctx.fillRect(-10, 10, 16, 4);
+            ctx.restore();
+          }
 
-        // Wooden / Steel Crates
-        for (const c of crates) {
-          if (!c.alive) continue;
-          ctx.fillStyle = 'rgba(0,0,0,0.4)';
-          ctx.fillRect(c.x + 4, c.y + 5, c.w, c.h);
-          ctx.fillStyle = '#92400E';
-          ctx.fillRect(c.x, c.y, c.w, c.h);
-          ctx.strokeStyle = '#D97706';
-          ctx.lineWidth = 3;
-          ctx.strokeRect(c.x + 2, c.y + 2, c.w - 4, c.h - 4);
-          ctx.beginPath();
-          ctx.moveTo(c.x + 4, c.y + 4);
-          ctx.lineTo(c.x + c.w - 4, c.y + c.h - 4);
-          ctx.stroke();
-        }
-
-        // PowerUps
-        for (const pu of powerUps) {
-          ctx.save();
-          ctx.translate(pu.x, pu.y);
-          const col = pu.kind === 'TRIPLE' ? '#F59E0B' : pu.kind === 'SHIELD' ? '#38BDF8' : '#10B981';
-          ctx.fillStyle = `${col}33`;
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(0, 0, 15, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#FFFFFF';
-          ctx.font = '700 12px "JetBrains Mono", monospace';
-          ctx.textAlign = 'center';
-          ctx.fillText(pu.kind === 'TRIPLE' ? '3X' : pu.kind === 'SHIELD' ? 'SH' : '+HP', 0, 4);
-          ctx.restore();
-        }
-
-        // Armored Tanks
-        for (const tank of tanks) {
-          if (!tank.alive) continue;
-          ctx.save();
-          ctx.translate(tank.x, tank.y);
-
-          if (tank.invulnTimer > 0) {
-            ctx.strokeStyle = '#38BDF8';
-            ctx.lineWidth = 2.5;
-            ctx.setLineDash([6, 4]);
+          // Wooden / Steel Crates
+          for (const c of crates) {
+            if (!c.alive) continue;
+            ctx.fillStyle = 'rgba(0,0,0,0.4)';
+            ctx.fillRect(c.x + 4, c.y + 5, c.w, c.h);
+            ctx.fillStyle = '#92400E';
+            ctx.fillRect(c.x, c.y, c.w, c.h);
+            ctx.strokeStyle = '#D97706';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(c.x + 2, c.y + 2, c.w - 4, c.h - 4);
             ctx.beginPath();
-            ctx.arc(0, 0, 29, 0, Math.PI * 2);
+            ctx.moveTo(c.x + 4, c.y + 4);
+            ctx.lineTo(c.x + c.w - 4, c.y + c.h - 4);
             ctx.stroke();
-            ctx.setLineDash([]);
           }
 
-          ctx.save();
-          ctx.rotate(tank.angle);
-
-          // Shadow
-          ctx.fillStyle = 'rgba(0,0,0,0.45)';
-          ctx.beginPath();
-          ctx.roundRect(-20, -16, 40, 34, 6);
-          ctx.fill();
-
-          // Caterpillar treads
-          ctx.fillStyle = '#0F172A';
-          ctx.fillRect(-19, -18, 38, 8);
-          ctx.fillRect(-19, 10, 38, 8);
-
-          // Armored Hull
-          ctx.fillStyle = tank.color;
-          ctx.beginPath();
-          ctx.roundRect(-16, -13, 32, 26, 4);
-          ctx.fill();
-
-          // Cannon barrel with recoil
-          ctx.fillStyle = '#CBD5E1';
-          ctx.fillRect(6 - tank.recoil, -3.5, 24, 7);
-          ctx.fillStyle = '#475569';
-          ctx.fillRect(24 - tank.recoil, -4.5, 6, 9);
-
-          // Turret Dome
-          ctx.fillStyle = '#1E293B';
-          ctx.beginPath();
-          ctx.arc(0, 0, 10, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#F8FAFC';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-
-          ctx.restore();
-
-          // HP Pips & Nameplate
-          for (let h = 0; h < tank.maxHp; h++) {
-            ctx.fillStyle = h < tank.hp ? '#10B981' : '#334155';
-            ctx.fillRect(-14 + h * 10, -28, 8, 4);
+          // PowerUps
+          for (const pu of powerUps) {
+            ctx.save();
+            ctx.translate(pu.x, pu.y);
+            const col = pu.kind === 'TRIPLE' ? '#F59E0B' : pu.kind === 'SHIELD' ? '#38BDF8' : '#10B981';
+            ctx.fillStyle = `${col}33`;
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, 15, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(pu.kind === 'TRIPLE' ? '3X' : pu.kind === 'SHIELD' ? 'SH' : '+HP', 0, 4);
+            ctx.restore();
           }
-          ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#F8FAFC';
-          ctx.fillText(tank.name, 0, -34);
 
-          ctx.restore();
-        }
+          // Armored Tanks
+          for (const tank of tanks) {
+            if (!tank.alive) continue;
+            ctx.save();
+            ctx.translate(tank.x, tank.y);
 
-        // Plasma Shells
-        for (const s of shells) {
-          ctx.save();
-          ctx.fillStyle = s.color;
-          ctx.beginPath();
-          ctx.arc(s.x, s.y, 6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#FFFFFF';
-          ctx.beginPath();
-          ctx.arc(s.x, s.y, 3, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
+            if (tank.invulnTimer > 0) {
+              ctx.strokeStyle = '#38BDF8';
+              ctx.lineWidth = 2.5;
+              ctx.setLineDash([6, 4]);
+              ctx.beginPath();
+              ctx.arc(0, 0, 29, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
 
-        // Explosions & Particles
-        for (const ex of explosions) {
-          ctx.save();
-          ctx.globalAlpha = Math.max(0, ex.life * 0.65);
-          ctx.strokeStyle = ex.color;
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.arc(ex.x, ex.y, ex.r, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
+            ctx.save();
+            ctx.rotate(tank.angle);
+
+            // Shadow
+            ctx.fillStyle = 'rgba(0,0,0,0.45)';
+            ctx.beginPath();
+            ctx.roundRect(-20, -16, 40, 34, 6);
+            ctx.fill();
+
+            // Caterpillar treads
+            ctx.fillStyle = '#0F172A';
+            ctx.fillRect(-19, -18, 38, 8);
+            ctx.fillRect(-19, 10, 38, 8);
+
+            // Armored Hull
+            ctx.fillStyle = tank.color;
+            ctx.beginPath();
+            ctx.roundRect(-16, -13, 32, 26, 4);
+            ctx.fill();
+
+            // Cannon barrel with recoil
+            ctx.fillStyle = '#CBD5E1';
+            ctx.fillRect(6 - tank.recoil, -3.5, 24, 7);
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(24 - tank.recoil, -4.5, 6, 9);
+
+            // Turret Dome
+            ctx.fillStyle = '#1E293B';
+            ctx.beginPath();
+            ctx.arc(0, 0, 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#F8FAFC';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            ctx.restore();
+
+            // HP Pips & Nameplate
+            for (let h = 0; h < tank.maxHp; h++) {
+              ctx.fillStyle = h < tank.hp ? '#10B981' : '#334155';
+              ctx.fillRect(-14 + h * 10, -28, 8, 4);
+            }
+            ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#F8FAFC';
+            ctx.fillText(tank.name, 0, -34);
+
+            ctx.restore();
+          }
+
+          // Plasma Shells
+          for (const s of shells) {
+            ctx.save();
+            ctx.fillStyle = s.color;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Explosions & Particles
+          for (const ex of explosions) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, ex.life * 0.65);
+            ctx.strokeStyle = ex.color;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(ex.x, ex.y, ex.r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+          for (const pt of particles) {
+            ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+            ctx.fillStyle = pt.color;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
         }
-        for (const pt of particles) {
-          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-          ctx.fillStyle = pt.color;
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1;
       }
 
       rafId = requestAnimationFrame(frame);
@@ -815,6 +830,7 @@ export function SkyStrikeGame({
 
     rafId = requestAnimationFrame(frame);
     return () => {
+      stage?.dispose();
       cancelled = true;
       cancelAnimationFrame(rafId);
     };

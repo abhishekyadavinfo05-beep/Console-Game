@@ -1,3 +1,4 @@
+import { scenery, sparks, balloons } from '../shared/course';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
@@ -101,6 +102,22 @@ export function BabelTowerGame({
       scene.add(cloud);
     }
 
+    const city = scenery(scene);
+    const dust = sparks(scene);
+    for(let i=0;i<42;i++) {
+      const x=-36+i%21*3.6,z=-16-Math.floor(i/21)*10,h=5+i*13%16;
+      city.put('block',i%3?0x475777:0x273658,x,h*.5-8,z,3.4,h,4);
+      for(let j=2;j<h;j++)for(let k=-1;k<=1;k++)
+        city.put('block',(i+j+k)%4?0x8fc3e9:0xffdb8d,x+k,j-8,z+2.02,.74,.5,.05);
+    }
+    for(const side of [-1,1]){
+      balloons(city,side*12,side===1?9:15,-8,side===1?0xfc3c5e:0xffab10,.86);
+      for(let i=0;i<6;i++) {
+        city.put('pole',0x653c2b,side*5,.71,i*1.45-5,.27,1.42,.27);
+        city.put('ball',0x327e62,side*5,1.52,i*1.45-5,1.4,2+i%2,1.4);
+      }
+    }
+    city.finish();
     // Island Foundation Pedestal
     const turfPBR = createTurfPBR(renderer);
     turfPBR.map.repeat.set(3, 3);
@@ -221,6 +238,12 @@ export function BabelTowerGame({
         })
       );
       grp.add(core, slab, topSlab, litWindows);
+      const frame=scenery(grp);
+      for(let i=-2;i<=2;i++) for(const side of [-1,1]) {
+        frame.put('block',0x263652,i*.78,0,side*1.63,.082,BLOCK_H,.085);
+        frame.put('block',0x263652,side*1.63,0,i*.78,.085,BLOCK_H,.082);
+      }
+      frame.finish(false);
       return grp;
     };
 
@@ -300,6 +323,8 @@ export function BabelTowerGame({
       spawnSwingingBlock();
     };
 
+    let swingPhase=0;
+    camera.position.y=6.5;
     const stopLoop = startLoop((dt, elapsed) => {
       if (finished) return;
       if (calloutTimer > 0) {
@@ -312,7 +337,8 @@ export function BabelTowerGame({
       const swingAmp = 4.2;
 
       if (dropPhase === 'SWING' && fallingBlock) {
-        craneSwingX = Math.sin(elapsed * swingSpeed) * swingAmp;
+        swingPhase += dt*swingSpeed;
+        craneSwingX = Math.sin(swingPhase)*swingAmp;
         const craneY = stackTopY + 3.4;
         craneGroup.position.set(craneSwingX, craneY, 0);
         fallingBlock.position.set(craneSwingX, craneY + 0.2, 0);
@@ -358,6 +384,14 @@ export function BabelTowerGame({
           if (offset > BLOCK_W * 0.78) {
             // Missed stack! Topple block off edge
             sound.error();
+            dust.emit(fallingBlock.position.x,stackTopY,1.6,0xe56134,15,.16,4);
+            fallingBlock.traverse(part=>{
+              if(part instanceof THREE.Mesh) {
+                part.geometry.dispose();
+                if(part.material!==steelMat)part.material.dispose();
+                if(part instanceof THREE.InstancedMesh)part.dispose();
+              }
+            });
             scene.remove(fallingBlock);
             fallingBlock = null;
             callout = `${activePlayer.name} MISSED!`;
@@ -373,6 +407,7 @@ export function BabelTowerGame({
             floorCount += 1;
 
             const isPerfect = offset < 0.35;
+            dust.emit(lastStackX,targetLandY,1.7,isPerfect?0xffda24:0xe2ddcc,25,.095,5);
             const pts = isPerfect ? 300 : Math.max(80, Math.round(220 - offset * 65));
             activePlayer.score += pts;
             if (isPerfect) {
@@ -391,11 +426,12 @@ export function BabelTowerGame({
       }
 
       // Smooth Camera Elevation as Tower Grows
+      dust.update(dt);
       const desiredCamY = stackTopY + 5.2;
-      camera.position.x = Math.sin(elapsed * 0.25) * 3.2;
+      camera.position.x = Math.sin(elapsed * 0.25) * 1.1 + 2.8;
       camera.position.y = THREE.MathUtils.damp(camera.position.y, desiredCamY, 4.5, dt);
-      camera.position.z = 16.5;
-      camera.lookAt(0, stackTopY + 0.8, 0);
+      camera.position.z = 14.2;
+      camera.lookAt(0, stackTopY + 1.8, 0);
 
       if (performance.now() - lastUiSync > 90) {
         lastUiSync = performance.now();
