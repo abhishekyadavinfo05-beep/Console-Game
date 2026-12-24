@@ -109,8 +109,10 @@ export function GtHorizonGame({
         hemiSky: 0xfb923c,
         hemiGround: 0x111827,
         hemiIntensity: 0.85,
-        bloomStrength: 0.42,
-        bloomThreshold: 0.82,
+        exposure: 0.92,
+        vignetteDarkness: 1.0,
+        bloomStrength: 0.15,
+        bloomThreshold: 1.12,
         skyDome: {
           zenithColor: 0x262c63,
           horizonColor: 0xd66860,
