@@ -5,7 +5,7 @@ import {
   ControllerInputPayload,
   Player,
 } from '../shared/types';
-import { createSnowTexture, createStudioScene } from '../shared/threeEngine';
+import { createSnowPBR, createStudioScene } from '../shared/threeEngine';
 import { sound } from '../utils/sound';
 import { GameStanding } from './AstroBumperGame';
 
@@ -153,10 +153,14 @@ function buildSnowboarderModel(colorHex: string): { group: THREE.Group; scarf: T
 function buildIceArch(): THREE.Group {
   const arch = new THREE.Group();
   const iceMat = new THREE.MeshPhysicalMaterial({
-    color: 0x2563eb,
-    roughness: 0.25,
-    metalness: 0.1,
-    clearcoat: 0.8,
+    color: 0x38bdf8,
+    roughness: 0.14,
+    metalness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    transmission: 0.38,
+    thickness: 1.2,
+    ior: 1.31,
     flatShading: true,
   });
   const blocks = [
@@ -233,16 +237,24 @@ export function FrostShredGame({
     let studio: ReturnType<typeof createStudioScene>;
     try {
       studio = createStudioScene(mount, {
-        skyColor: 0x2a1b4e,
-        fogColor: 0x4c2a69,
-        fogNear: 48,
-        fogFar: 210,
+        skyColor: 0x1b2347,
+        fogColor: 0x7a4870,
+        fogNear: 52,
+        fogFar: 225,
         fov: 64,
-        keyColor: 0xffd1dc,
-        keyIntensity: 2.3,
+        keyColor: 0xffe4d6,
+        keyIntensity: 2.5,
         hemiSky: 0xf472b6,
         hemiGround: 0x1e3a8a,
-        hemiIntensity: 1.0,
+        hemiIntensity: 0.88,
+        bloomStrength: 0.34,
+        bloomThreshold: 0.86,
+        skyDome: {
+          zenithColor: 0x151e3d,
+          horizonColor: 0xc26586,
+          sunColor: 0xfde68a,
+          sunDir: [0.3, 0.22, -0.92],
+        },
       });
     } catch {
       setHudState((prev) => ({ ...prev, webglError: true }));
@@ -251,29 +263,19 @@ export function FrostShredGame({
 
     const { scene, camera, renderer, isSoftwareGl, startLoop, dispose } = studio;
 
-    // Twilight Sky Dome Gradient + Sunset Glow
-    const skyCanvas = document.createElement('canvas');
-    skyCanvas.width = 4;
-    skyCanvas.height = 256;
-    const sctx = skyCanvas.getContext('2d')!;
-    const sgrad = sctx.createLinearGradient(0, 0, 0, 256);
-    sgrad.addColorStop(0, '#1E1B4B');
-    sgrad.addColorStop(0.45, '#581C87');
-    sgrad.addColorStop(0.75, '#DB2777');
-    sgrad.addColorStop(1, '#FDE68A');
-    sctx.fillStyle = sgrad;
-    sctx.fillRect(0, 0, 4, 256);
-    const skyTex = new THREE.CanvasTexture(skyCanvas);
-    skyTex.colorSpace = THREE.SRGBColorSpace;
-    scene.background = skyTex;
-
-    // Snow Slope Ground Plane
-    const snowTex = createSnowTexture(renderer);
+    // Shimmering Groomed Alpine Snow Slope (PBR)
+    const snowPBR = createSnowPBR(renderer);
+    const snowTex = snowPBR.map;
     snowTex.repeat.set(2, 14);
+    snowPBR.bumpMap.repeat.set(2, 14);
+    snowPBR.roughnessMap.repeat.set(2, 14);
     const groundMat = new THREE.MeshStandardMaterial({
       map: snowTex,
-      roughness: 0.72,
-      metalness: 0.05,
+      bumpMap: snowPBR.bumpMap,
+      bumpScale: 0.06,
+      roughnessMap: snowPBR.roughnessMap,
+      roughness: 0.56,
+      metalness: 0.08,
     });
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(HALF_WIDTH * 2.8, 320), groundMat);
     ground.rotation.x = -Math.PI / 2;
@@ -283,23 +285,27 @@ export function FrostShredGame({
 
     // Side Alpine Safety Nets / Orange Snow Fences
     const fenceMat = new THREE.MeshStandardMaterial({
-      color: 0xf97316,
-      roughness: 0.6,
+      color: 0xea580c,
+      roughness: 0.65,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.78,
     });
     for (const side of [-1, 1]) {
-      const fence = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.3, 320), fenceMat);
-      fence.position.set(side * (HALF_WIDTH + 0.6), 0.65, -110);
+      const fence = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.25, 320), fenceMat);
+      fence.position.set(side * (HALF_WIDTH + 0.6), 0.62, -110);
       scene.add(fence);
     }
 
-    // Instanced Snowy Pine Trees flanking the slope
+    // Instanced Snow-Capped Alpine Pine Trees flanking the slope
     const treeCount = 60;
-    const treeConeGeo = new THREE.ConeGeometry(1.7, 5.4, 7);
-    const treeMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.85, flatShading: true });
+    const treeConeGeo = new THREE.ConeGeometry(1.7, 5.4, 8);
+    const treeMat = new THREE.MeshStandardMaterial({ color: 0x162d3d, roughness: 0.88, flatShading: true });
+    const capGeo = new THREE.ConeGeometry(1.15, 2.2, 8);
+    const capMat = new THREE.MeshStandardMaterial({ color: 0xe2eef8, roughness: 0.65, flatShading: true });
     const pineTrees = new THREE.InstancedMesh(treeConeGeo, treeMat, treeCount);
+    const snowCaps = new THREE.InstancedMesh(capGeo, capMat, treeCount);
     pineTrees.frustumCulled = false;
+    snowCaps.frustumCulled = false;
     const dummy = new THREE.Object3D();
     const treeData: { x: number; z: number; scale: number }[] = [];
     for (let i = 0; i < treeCount; i++) {
@@ -312,9 +318,15 @@ export function FrostShredGame({
       dummy.scale.setScalar(sc);
       dummy.updateMatrix();
       pineTrees.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(tx, 4.3 * sc, tz);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      snowCaps.setMatrixAt(i, dummy.matrix);
     }
     pineTrees.instanceMatrix.needsUpdate = true;
-    scene.add(pineTrees);
+    snowCaps.instanceMatrix.needsUpdate = true;
+    scene.add(pineTrees, snowCaps);
 
     // Falling Snow Particles
     const snowCount = isSoftwareGl ? 120 : 280;
@@ -649,8 +661,11 @@ export function FrostShredGame({
       const camHero = riders[0];
       const baseZ = camHero.z;
 
-      // Scroll Snow Texture seamlessly
-      snowTex.offset.y = -(baseZ * 0.045) % 1;
+      // Scroll Snow Texture + bump/roughness maps seamlessly
+      const snowOffsetY = -(baseZ * 0.045) % 1;
+      snowTex.offset.y = snowOffsetY;
+      snowPBR.bumpMap.offset.y = snowOffsetY;
+      snowPBR.roughnessMap.offset.y = snowOffsetY;
 
       // Position Riders in Camera-Relative Space (forward is -Z)
       for (const r of riders) {
@@ -680,19 +695,22 @@ export function FrostShredGame({
       finishGroup.position.set(0, 0, finRelZ);
       finishGroup.visible = finRelZ < 25 && finRelZ > -240;
 
-      // Wrap Instanced Pine Trees
+      // Wrap Instanced Pine Trees + Snow Caps
       for (let i = 0; i < treeCount; i++) {
         const td = treeData[i];
-        const loopZ = -(((Math.abs(td.z) + baseZ) % 270) - 20);
-        // Deterministic wrap relative to camera
         const worldRel = -(((td.z * -1 - baseZ) % 270 + 270) % 270) + 20;
-        void loopZ;
         dummy.position.set(td.x, 2.5 * td.scale, worldRel);
         dummy.scale.setScalar(td.scale);
         dummy.updateMatrix();
         pineTrees.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(td.x, 4.3 * td.scale, worldRel);
+        dummy.scale.setScalar(td.scale);
+        dummy.updateMatrix();
+        snowCaps.setMatrixAt(i, dummy.matrix);
       }
       pineTrees.instanceMatrix.needsUpdate = true;
+      snowCaps.instanceMatrix.needsUpdate = true;
 
       // Snow particles drift
       const posAttr = snowGeo.attributes.position as THREE.BufferAttribute;
@@ -792,8 +810,6 @@ export function FrostShredGame({
       stopLoop();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
-      skyTex.dispose();
-      snowTex.dispose();
       dispose();
     };
   }, [players, fillBots, inputsRef, onSendHud, onVibrate, onGameOver]);

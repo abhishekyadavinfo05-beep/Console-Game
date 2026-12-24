@@ -5,7 +5,7 @@ import {
   ControllerInputPayload,
   Player,
 } from '../shared/types';
-import { createCheckerTexture, createStudioScene } from '../shared/threeEngine';
+import { createBrushedSteelPBR, createStudioScene } from '../shared/threeEngine';
 import { sound } from '../utils/sound';
 import { GameStanding } from './AstroBumperGame';
 
@@ -49,68 +49,75 @@ const BOT_NAMES = ['ROWENA', 'CREATURE', 'MEDUSA', 'SKULLY'];
 const BOT_COLORS = ['#EC4899', '#06B6D4', '#22C55E', '#F59E0B'];
 const ORB_PALETTE = ['#EF4444', '#3B82F6', '#22C55E', '#FACC15'];
 
-function buildMonsterModel(colorHex: string, variant: number): {
+function buildMonsterModel(colorHex: string): {
   group: THREE.Group;
   orbOnHead: THREE.Mesh;
 } {
   const group = new THREE.Group();
-  const skinMat = new THREE.MeshPhysicalMaterial({
+  const armorMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(colorHex),
-    roughness: 0.42,
-    clearcoat: 0.35,
+    metalness: 0.68,
+    roughness: 0.24,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.1,
+  });
+  const chassisMat = new THREE.MeshStandardMaterial({
+    color: 0x161c26,
+    metalness: 0.85,
+    roughness: 0.3,
   });
 
-  // 1. Feet & legs
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
-  const footL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.36), darkMat);
-  footL.position.set(-0.22, 0.15, 0);
-  const footR = footL.clone();
-  footR.position.x = 0.22;
-  group.add(footL, footR);
+  // Hover thruster base + glowing plasma repulsor ring
+  const hoverBase = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.22, 16), chassisMat);
+  hoverBase.position.y = 0.24;
+  hoverBase.castShadow = true;
+  const repulsor = new THREE.Mesh(
+    new THREE.RingGeometry(0.32, 0.44, 20),
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 2.6,
+      side: THREE.DoubleSide,
+    })
+  );
+  repulsor.rotation.x = -Math.PI / 2;
+  repulsor.position.y = 0.08;
+  group.add(hoverBase, repulsor);
 
-  // 2. Monster torso
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.9, 10), skinMat);
-  torso.position.y = 0.72;
+  // Armored mech torso + twin side manipulator arms
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.82, 12), armorMat);
+  torso.position.y = 0.78;
   torso.castShadow = true;
   group.add(torso);
 
-  // 3. Monster head + quirky features
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 10), skinMat);
-  head.position.y = 1.42;
+  for (const sx of [-0.52, 0.52]) {
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.44, 0.32), chassisMat);
+    pod.position.set(sx, 0.86, 0.1);
+    pod.castShadow = true;
+    group.add(pod);
+  }
+
+  // Sleek Sensor Head + Glowing Optical Visor Strip
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.36, 0.52), armorMat);
+  head.position.y = 1.4;
   head.castShadow = true;
-  group.add(head);
-
-  const eyeW = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const eyeB = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-  for (const ex of [-0.15, 0.15]) {
-    const ew = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), eyeW);
-    ew.position.set(ex, 1.46, 0.35);
-    const eb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), eyeB);
-    eb.position.set(ex, 1.46, 0.42);
-    group.add(ew, eb);
-  }
-
-  if (variant % 2 === 0) {
-    // Witch Hat
-    const hatMat = new THREE.MeshStandardMaterial({ color: 0x7e22ce, roughness: 0.5 });
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.06, 12), hatMat);
-    brim.position.y = 1.78;
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.7, 10), hatMat);
-    cone.position.y = 2.12;
-    group.add(brim, cone);
-  } else {
-    // Flat-top Frankie hair + bolts
-    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.22, 0.68), darkMat);
-    hair.position.y = 1.8;
-    group.add(hair);
-  }
-
-  // Carried energy orb above hands/head
-  const orbOnHead = new THREE.Mesh(
-    new THREE.SphereGeometry(0.32, 12, 10),
-    new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.35 })
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 0.1, 0.1),
+    new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 3.0,
+    })
   );
-  orbOnHead.position.set(0, 2.5, 0);
+  visor.position.set(0, 1.4, 0.25);
+  group.add(head, visor);
+
+  // Magnetic Containment Cradle + Carried Plasma Orb
+  const orbOnHead = new THREE.Mesh(
+    new THREE.SphereGeometry(0.34, 16, 14),
+    new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.8 })
+  );
+  orbOnHead.position.set(0, 2.25, 0);
   orbOnHead.visible = false;
   group.add(orbOnHead);
 
@@ -140,16 +147,19 @@ export function MonsterFactoryGame({
     let studio: ReturnType<typeof createStudioScene>;
     try {
       studio = createStudioScene(mount, {
-        skyColor: 0x3b1d7a,
-        fogColor: 0x3b1d7a,
+        skyColor: 0x0b101b,
+        fogColor: 0x13192b,
         fogNear: 28,
-        fogFar: 65,
+        fogFar: 68,
         fov: 48,
-        keyColor: 0xfef3c7,
-        keyIntensity: 2.2,
+        keyColor: 0xe2e8f0,
+        keyIntensity: 2.1,
         hemiSky: 0x38bdf8,
-        hemiGround: 0x4c1d95,
-        hemiIntensity: 1.05,
+        hemiGround: 0x1e1b4b,
+        hemiIntensity: 0.9,
+        bloomStrength: 0.48,
+        bloomThreshold: 0.8,
+        skyDome: false,
       });
     } catch {
       setHud((prev) => ({ ...prev, webglError: true }));
@@ -160,69 +170,93 @@ export function MonsterFactoryGame({
     camera.position.set(0, 8.8, 17.5);
     camera.lookAt(0, 1.8, -1);
 
-    // Checkered Factory Floor (just like Image 3)
-    const checker = createCheckerTexture(renderer);
-    checker.repeat.set(6, 3);
+    // Industrial Brushed-Steel Reactor Floor & Bulkhead Wall
+    const steelPBR = createBrushedSteelPBR(renderer);
+    steelPBR.map.repeat.set(6, 3);
+    steelPBR.bumpMap.repeat.set(6, 3);
+    steelPBR.roughnessMap.repeat.set(6, 3);
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(34, 18),
-      new THREE.MeshStandardMaterial({ map: checker, roughness: 0.55 })
+      new THREE.MeshStandardMaterial({
+        map: steelPBR.map,
+        bumpMap: steelPBR.bumpMap,
+        bumpScale: 0.04,
+        roughnessMap: steelPBR.roughnessMap,
+        metalness: 0.72,
+        roughness: 0.35,
+      })
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    // Back Purple Factory Wall + Gold Railings + Glowing Cyan Tanks + Overhead Spinning Pipe Drums
     const wall = new THREE.Mesh(
       new THREE.BoxGeometry(36, 13, 1),
-      new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.78 })
+      new THREE.MeshStandardMaterial({
+        map: steelPBR.map,
+        bumpMap: steelPBR.bumpMap,
+        bumpScale: 0.04,
+        color: 0x475569,
+        metalness: 0.75,
+        roughness: 0.4,
+      })
     );
     wall.position.set(0, 6.5, -5.8);
     scene.add(wall);
 
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.65, roughness: 0.25 });
-    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 30, 8), goldMat);
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.8, roughness: 0.25 });
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 30, 10), goldMat);
     rail.rotation.z = Math.PI / 2;
     rail.position.set(0, 1.55, -4.6);
     scene.add(rail);
 
-    // Glowing Cyan Vat Tanks
+    // Volumetric Plasma Containment Reactors
     const cyanTankMat = new THREE.MeshPhysicalMaterial({
       color: 0x38bdf8,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.7,
-      roughness: 0.15,
-      clearcoat: 0.9,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 1.8,
+      roughness: 0.1,
+      clearcoat: 1.0,
     });
     for (const tx of [-10.5, 10.5]) {
-      const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 5.2, 16), cyanTankMat);
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 5.2, 20), cyanTankMat);
       tank.position.set(tx, 3.0, -4.5);
       scene.add(tank);
     }
 
-    // Two Giant Spinning Pipe Drums overhead (Hoppers at x = -4.2 and x = +4.2)
-    const pipeMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.3 });
+    // Two Industrial Turbine Hoppers overhead
+    const pipeMat = new THREE.MeshStandardMaterial({
+      map: steelPBR.map,
+      bumpMap: steelPBR.bumpMap,
+      metalness: 0.85,
+      roughness: 0.26,
+    });
     const drums: THREE.Mesh[] = [];
     const hopperPositions = [-4.2, 4.2];
     for (const hx of hopperPositions) {
-      const drum = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 4.6, 14), pipeMat);
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 4.6, 18), pipeMat);
       drum.rotation.z = Math.PI / 2;
       drum.position.set(hx, 4.5, -2.5);
       scene.add(drum);
       drums.push(drum);
 
-      // Glowing hopper rim indicator on floor beneath drum
       const pad = new THREE.Mesh(
-        new THREE.RingGeometry(1.05, 1.4, 24),
-        new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
+        new THREE.RingGeometry(1.05, 1.4, 28),
+        new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 2.2,
+          side: THREE.DoubleSide,
+        })
       );
       pad.rotation.x = -Math.PI / 2;
       pad.position.set(hx, 0.04, -2.5);
       scene.add(pad);
     }
 
-    // Spawn 16 Collectible Colored Orbs around the floor
+    // Spawn 16 Glowing Plasma Energy Cores
     const orbs: EnergyOrb[] = [];
-    const orbGeo = new THREE.SphereGeometry(0.42, 12, 10);
+    const orbGeo = new THREE.SphereGeometry(0.42, 16, 14);
     for (let i = 0; i < 16; i++) {
       const col = ORB_PALETTE[i % ORB_PALETTE.length];
       const ox = -9 + (i % 8) * 2.55;
@@ -232,9 +266,9 @@ export function MonsterFactoryGame({
         new THREE.MeshPhysicalMaterial({
           color: new THREE.Color(col),
           emissive: new THREE.Color(col),
-          emissiveIntensity: 0.25,
-          clearcoat: 0.85,
-          roughness: 0.2,
+          emissiveIntensity: 1.5,
+          clearcoat: 1.0,
+          roughness: 0.12,
         })
       );
       m.position.set(ox, 0.44, oz);
@@ -243,11 +277,11 @@ export function MonsterFactoryGame({
       orbs.push({ x: ox, z: oz, colorHex: col, active: true, respawnTimer: 0, mesh: m });
     }
 
-    // Build Monster Players
+    // Build Collector Drones
     const connected = players.filter((p) => p.connected);
     const actors: MonsterActor[] = [];
     const addActor = (id: string, name: string, color: string, isBot: boolean, idx: number) => {
-      const model = buildMonsterModel(color, idx);
+      const model = buildMonsterModel(color);
       scene.add(model.group);
       actors.push({
         id,

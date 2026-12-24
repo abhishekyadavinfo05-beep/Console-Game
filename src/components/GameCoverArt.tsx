@@ -20,217 +20,195 @@ export function GameCoverArt({ game, broken, onError, className = '' }: GameCove
     );
   }
 
-  // Bespoke inline vector cover illustrations for titles without raster cover files
   return (
     <div className={`w-full h-full relative overflow-hidden ${className}`}>
-      {game.id === 'combat-racer' && (
-        <svg viewBox="0 0 320 180" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-          <defs>
-            <linearGradient id="cr-sky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#D6D3C1" />
-              <stop offset="100%" stopColor="#FDE68A" />
-            </linearGradient>
-          </defs>
-          <rect width="320" height="180" fill="url(#cr-sky)" />
-          <polygon points="0,95 95,45 160,95" fill="#9A6B4C" />
-          <polygon points="180,95 255,30 320,85 320,95" fill="#B45309" />
-          <polygon points="40,180 120,82 200,82 280,180" fill="#374151" />
-          <line x1="158" y1="84" x2="152" y2="180" stroke="#FACC15" strokeWidth="3" strokeDasharray="10 6" />
-          <line x1="162" y1="84" x2="168" y2="180" stroke="#FACC15" strokeWidth="3" strokeDasharray="10 6" />
-          {/* Combat car + roof minigun + laser tracer */}
-          <rect x="122" y="114" width="76" height="36" rx="10" fill="#E5E7EB" stroke="#1E293B" strokeWidth="2.5" />
-          <rect x="134" y="102" width="52" height="18" rx="6" fill="#1E293B" />
-          <rect x="155" y="92" width="10" height="10" rx="2" fill="#475569" />
-          <line x1="160" y1="92" x2="132" y2="54" stroke="#FFFBEB" strokeWidth="3" />
-          <circle cx="132" cy="54" r="9" fill="#EF4444" opacity="0.85" />
-          <circle cx="132" cy="54" r="4" fill="#FEF08A" />
-          <rect x="108" y="34" width="104" height="18" rx="3" transform="rotate(-4 160 43)" fill="#FACC15" />
-          <text x="160" y="47" textAnchor="middle" fill="#111827" fontSize="10" fontWeight="900" fontFamily="sans-serif">WEAPONS ARMED!</text>
-        </svg>
-      )}
-
-      {game.id === 'sky-bridge' && (
-        <svg viewBox="0 0 320 180" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-          <defs>
-            <linearGradient id="sb-sky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#38BDF8" />
-              <stop offset="100%" stopColor="#E0F2FE" />
-            </linearGradient>
-          </defs>
-          <rect width="320" height="180" fill="url(#sb-sky)" />
-          <circle cx="54" cy="128" r="42" fill="#FFFFFF" opacity="0.92" />
-          <circle cx="270" cy="118" r="46" fill="#FFFFFF" opacity="0.92" />
-          <rect x="115" y="36" width="90" height="44" fill="#EF4444" rx="4" />
-          <polygon points="115,36 135,14 155,36" fill="#FACC15" />
-          <polygon points="165,36 185,14 205,36" fill="#3B82F6" />
-          <polygon points="60,180 125,74 195,74 260,180" fill="#D97706" stroke="#92400E" strokeWidth="3" />
-          <rect x="148" y="54" width="24" height="42" rx="4" fill="#2563EB" />
-          <rect x="112" y="88" width="46" height="16" rx="5" fill="#EF4444" transform="rotate(-18 135 96)" />
-          <circle cx="136" cy="136" r="14" fill="#7C3AED" stroke="#FFFFFF" strokeWidth="2" />
-          <circle cx="184" cy="128" r="14" fill="#EC4899" stroke="#FFFFFF" strokeWidth="2" />
-        </svg>
-      )}
-
-      {game.id === 'monster-factory' && (
-        <svg viewBox="0 0 320 180" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-          <rect width="320" height="180" fill="#4C1D95" />
-          <rect x="0" y="132" width="320" height="48" fill="#1E1B4B" />
-          <rect x="28" y="24" width="76" height="92" rx="16" fill="#38BDF8" opacity="0.8" stroke="#E2E8F0" strokeWidth="3" />
-          <rect x="116" y="42" width="108" height="38" rx="12" fill="#64748B" stroke="#CBD5E1" strokeWidth="3" />
-          <rect x="234" y="20" width="60" height="104" rx="10" fill="#94A3B8" stroke="#E2E8F0" strokeWidth="3" />
-          <line x1="0" y1="126" x2="320" y2="126" stroke="#FACC15" strokeWidth="4" />
-          <circle cx="90" cy="142" r="15" fill="#22C55E" />
-          <circle cx="160" cy="142" r="15" fill="#EC4899" />
-          <circle cx="230" cy="142" r="15" fill="#38BDF8" />
-          <circle cx="145" cy="96" r="8" fill="#EF4444" />
-          <circle cx="185" cy="92" r="8" fill="#FACC15" />
-        </svg>
-      )}
-
-      {game.id === 'castle-siege' && (
-        <svg viewBox="0 0 320 180" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-          <rect width="320" height="180" fill="#BAE6FD" />
-          <path d="M0,145 Q80,108 160,138 Q240,110 320,145 L320,180 L0,180 Z" fill="#65A30D" />
-          <rect x="34" y="92" width="52" height="62" fill="#92400E" stroke="#451A03" strokeWidth="2" />
-          <rect x="230" y="78" width="58" height="76" fill="#475569" stroke="#1E293B" strokeWidth="2" />
-          <rect x="246" y="106" width="22" height="22" fill="#DC2626" />
-          <path d="M58,108 Q160,24 252,96" fill="none" stroke="#F8FAFC" strokeWidth="3" strokeDasharray="6 6" />
-          <circle cx="252" cy="96" r="10" fill="#1F2937" />
-        </svg>
-      )}
-
-      {game.id === 'frost-shred' && (
-        <svg viewBox="0 0 320 180" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-          <defs>
-            <linearGradient id="fs-sky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#312E81" />
-              <stop offset="55%" stopColor="#DB2777" />
-              <stop offset="100%" stopColor="#BAE6FD" />
-            </linearGradient>
-          </defs>
-          <rect width="320" height="180" fill="url(#fs-sky)" />
-          <polygon points="0,110 70,55 145,110" fill="#1E3A8A" opacity="0.65" />
-          <polygon points="110,115 215,40 320,115" fill="#1E40AF" opacity="0.7" />
-          <polygon points="0,180 115,95 205,95 320,180" fill="#E0F2FE" />
-          <polygon points="130,95 190,95 240,180 80,180" fill="#38BDF8" opacity="0.35" />
-          {/* Ice Arch */}
-          <path d="M90,145 L105,65 L160,42 L215,65 L230,145 L205,145 L195,82 L160,68 L125,82 L115,145 Z" fill="#1D4ED8" stroke="#93C5FD" strokeWidth="2" />
-          {/* Snowboarder */}
-          <ellipse cx="160" cy="145" rx="20" ry="6" fill="#0F172A" opacity="0.35" />
-          <rect x="144" y="132" width="32" height="8" rx="4" transform="rotate(-12 160 136)" fill="#EC4899" />
-          <circle cx="160" cy="112" r="9" fill="#0F172A" />
-          <rect x="152" y="119" width="16" height="14" rx="4" fill="#38BDF8" />
-        </svg>
-      )}
-
-      {game.id === 'couch-quiz' && (
-        <svg viewBox="0 0 320 180" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-          <rect width="320" height="180" fill="#1E1B4B" />
-          <circle cx="160" cy="70" r="90" fill="#7E22CE" opacity="0.35" />
-          <rect x="44" y="28" width="232" height="62" rx="12" fill="#0F172A" stroke="#A855F7" strokeWidth="2.5" />
-          <circle cx="160" cy="59" r="16" fill="#A855F7" opacity="0.25" />
-          <text x="160" y="66" textAnchor="middle" fill="#F8FAFC" fontSize="22" fontWeight="800" fontFamily="sans-serif">?</text>
-          <rect x="44" y="106" width="108" height="26" rx="7" fill="#10B981" />
-          <rect x="168" y="106" width="108" height="26" rx="7" fill="#FF5A36" />
-          <rect x="44" y="140" width="108" height="26" rx="7" fill="#F59E0B" />
-          <rect x="168" y="140" width="108" height="26" rx="7" fill="#3B82F6" />
-        </svg>
-      )}
-
-      {game.id === 'tower-brawl' && (
-        <svg viewBox="0 0 320 180" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-          <rect width="320" height="180" fill="#111827" />
-          <circle cx="240" cy="48" r="54" fill="#EF4444" opacity="0.2" />
-          <rect x="48" y="128" width="224" height="16" rx="6" fill="#475569" stroke="#94A3B8" strokeWidth="2" />
-          <rect x="75" y="76" width="76" height="12" rx="4" fill="#334155" />
-          <rect x="175" y="76" width="76" height="12" rx="4" fill="#334155" />
-          <circle cx="115" cy="112" r="14" fill="#FF5A36" />
-          <circle cx="205" cy="112" r="14" fill="#3B82F6" />
-          <polygon points="160,82 172,102 148,102" fill="#FBBF24" />
-        </svg>
-      )}
-
-      {game.id === 'pocket-golf' && (
-        <svg viewBox="0 0 320 180" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-          <rect width="320" height="180" fill="#1C1917" />
-          <path d="M0,120 Q85,155 160,125 Q235,95 320,130 L320,180 L0,180 Z" fill="#EA580C" />
-          <path d="M0,135 Q90,165 165,138 Q240,112 320,142 L320,180 L0,180 Z" fill="#FACC15" opacity="0.65" />
-          <polygon points="75,180 120,56 200,56 245,180" fill="#65A30D" stroke="#365314" strokeWidth="4" />
-          <circle cx="160" cy="74" r="8" fill="#052E16" />
-          <line x1="160" y1="74" x2="160" y2="28" stroke="#F8FAFC" strokeWidth="3" />
-          <polygon points="160,28 192,37 160,46" fill="#EF4444" />
-          <circle cx="160" cy="140" r="8" fill="#FFFFFF" />
-          <polygon points="160,124 166,133 154,133" fill="#F8FAFC" />
-        </svg>
-      )}
-
       {game.id === 'snake-clash' && (
         <svg viewBox="0 0 320 180" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-          <rect width="320" height="180" fill="#080D16" />
-          <g stroke="#1E293B" strokeWidth="1">
-            <line x1="0" y1="45" x2="320" y2="45" />
-            <line x1="0" y1="90" x2="320" y2="90" />
-            <line x1="0" y1="135" x2="320" y2="135" />
-            <line x1="80" y1="0" x2="80" y2="180" />
-            <line x1="160" y1="0" x2="160" y2="180" />
-            <line x1="240" y1="0" x2="240" y2="180" />
+          <defs>
+            <radialGradient id="sc-bg" cx="50%" cy="45%" r="75%">
+              <stop offset="0%" stopColor="#0F2038" />
+              <stop offset="65%" stopColor="#070C14" />
+              <stop offset="100%" stopColor="#030508" />
+            </radialGradient>
+            <filter id="sc-glow" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="4.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <linearGradient id="sc-floor" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#06B6D4" stopOpacity="0.16" />
+              <stop offset="100%" stopColor="#020408" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <rect width="320" height="180" fill="url(#sc-bg)" />
+          {/* Perspective cyber arena horizon grid */}
+          <g stroke="#164E63" strokeWidth="0.9" opacity="0.55">
+            <line x1="160" y1="36" x2="-40" y2="180" />
+            <line x1="160" y1="36" x2="40" y2="180" />
+            <line x1="160" y1="36" x2="108" y2="180" />
+            <line x1="160" y1="36" x2="160" y2="180" />
+            <line x1="160" y1="36" x2="212" y2="180" />
+            <line x1="160" y1="36" x2="280" y2="180" />
+            <line x1="160" y1="36" x2="360" y2="180" />
+            <line x1="0" y1="68" x2="320" y2="68" />
+            <line x1="0" y1="92" x2="320" y2="92" />
+            <line x1="0" y1="122" x2="320" y2="122" />
+            <line x1="0" y1="158" x2="320" y2="158" />
           </g>
-          <polyline points="35,135 120,135 120,60 215,60" fill="none" stroke="#06B6D4" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
-          <polyline points="285,45 215,45 215,125 145,125" fill="none" stroke="#FF5A36" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
-          <circle cx="215" cy="60" r="6" fill="#FFFFFF" />
-          <circle cx="145" cy="125" r="6" fill="#FFFFFF" />
+          <rect x="0" y="36" width="320" height="144" fill="url(#sc-floor)" />
+          {/* Volumetric energy core */}
+          <circle cx="162" cy="88" r="22" fill="#22D3EE" opacity="0.18" filter="url(#sc-glow)" />
+          {/* Sleek light-cycle ribbons */}
+          <g filter="url(#sc-glow)">
+            <polyline points="20,148 108,148 124,78 216,78" fill="none" stroke="#06B6D4" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+            <polyline points="20,148 108,148 124,78 216,78" fill="none" stroke="#CFFAFE" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <polyline points="300,66 226,66 208,136 118,136" fill="none" stroke="#F97316" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+            <polyline points="300,66 226,66 208,136 118,136" fill="none" stroke="#FED7AA" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </g>
+          <polygon points="216,72 230,78 216,84" fill="#FFFFFF" />
+          <polygon points="118,130 104,136 118,142" fill="#FFFFFF" />
         </svg>
       )}
 
       {game.id === 'beat-drop' && (
         <svg viewBox="0 0 320 180" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-          <rect width="320" height="180" fill="#13091F" />
-          <polygon points="85,180 125,20 195,20 235,180" fill="#1F1235" stroke="#EC4899" strokeWidth="2" />
-          <rect x="82" y="142" width="156" height="8" rx="4" fill="#F472B6" opacity="0.85" />
-          <circle cx="115" cy="70" r="10" fill="#10B981" />
-          <circle cx="145" cy="105" r="10" fill="#FF5A36" />
-          <circle cx="175" cy="52" r="10" fill="#F59E0B" />
-          <circle cx="205" cy="122" r="10" fill="#3B82F6" />
+          <defs>
+            <radialGradient id="bd-stage" cx="50%" cy="22%" r="75%">
+              <stop offset="0%" stopColor="#831843" stopOpacity="0.85" />
+              <stop offset="55%" stopColor="#1E0B36" />
+              <stop offset="100%" stopColor="#07040F" />
+            </radialGradient>
+            <linearGradient id="bd-highway" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0F0720" stopOpacity="0.6" />
+              <stop offset="100%" stopColor="#2E1065" stopOpacity="0.95" />
+            </linearGradient>
+            <filter id="bd-bloom" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="4" result="b" />
+              <feMerge>
+                <feMergeNode in="b" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <rect width="320" height="180" fill="url(#bd-stage)" />
+          {/* Volumetric concert beams */}
+          <polygon points="160,0 45,180 95,180" fill="#EC4899" opacity="0.12" />
+          <polygon points="160,0 225,180 275,180" fill="#38BDF8" opacity="0.12" />
+          {/* Perspective 4-lane synth deck */}
+          <polygon points="62,180 124,22 196,22 258,180" fill="url(#bd-highway)" stroke="#A855F7" strokeOpacity="0.6" strokeWidth="1.5" />
+          <line x1="142" y1="22" x2="112" y2="180" stroke="#FFFFFF" strokeOpacity="0.14" strokeWidth="1" />
+          <line x1="160" y1="22" x2="160" y2="180" stroke="#FFFFFF" strokeOpacity="0.18" strokeWidth="1" />
+          <line x1="178" y1="22" x2="208" y2="180" stroke="#FFFFFF" strokeOpacity="0.14" strokeWidth="1" />
+          {/* Laser strike bar */}
+          <rect x="64" y="138" width="192" height="6" rx="3" fill="#F472B6" filter="url(#bd-bloom)" />
+          {/* Metallic beveled beat discs */}
+          <g filter="url(#bd-bloom)">
+            <ellipse cx="116" cy="116" rx="14" ry="7" fill="#10B981" stroke="#A7F3D0" strokeWidth="1.5" />
+            <ellipse cx="144" cy="78" rx="11" ry="5.5" fill="#FF5A36" stroke="#FED7AA" strokeWidth="1.5" />
+            <ellipse cx="176" cy="96" rx="12.5" ry="6" fill="#F59E0B" stroke="#FDE68A" strokeWidth="1.5" />
+            <ellipse cx="204" cy="134" rx="15" ry="7.5" fill="#38BDF8" stroke="#E0F2FE" strokeWidth="1.5" />
+          </g>
         </svg>
       )}
 
       {game.id === 'puck-clash' && (
         <svg viewBox="0 0 320 180" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-          <rect width="320" height="180" fill="#08121E" />
-          <rect x="28" y="24" width="264" height="132" rx="22" fill="#0F1D2E" stroke="#06B6D4" strokeWidth="3" />
-          <line x1="160" y1="24" x2="160" y2="156" stroke="#1E3A5F" strokeWidth="2" strokeDasharray="6 4" />
-          <circle cx="160" cy="90" r="28" fill="none" stroke="#1E3A5F" strokeWidth="2" />
-          <circle cx="96" cy="90" r="16" fill="#FF5A36" stroke="#FFFFFF" strokeWidth="2.5" />
-          <circle cx="224" cy="90" r="16" fill="#3B82F6" stroke="#FFFFFF" strokeWidth="2.5" />
-          <circle cx="160" cy="90" r="9" fill="#FACC15" />
+          <defs>
+            <radialGradient id="pc-ice" cx="50%" cy="50%" r="65%">
+              <stop offset="0%" stopColor="#162A45" />
+              <stop offset="70%" stopColor="#0B1626" />
+              <stop offset="100%" stopColor="#050A12" />
+            </radialGradient>
+            <radialGradient id="pc-red" cx="35%" cy="30%" r="65%">
+              <stop offset="0%" stopColor="#FCA5A5" />
+              <stop offset="45%" stopColor="#FF5A36" />
+              <stop offset="100%" stopColor="#9A3412" />
+            </radialGradient>
+            <radialGradient id="pc-blue" cx="35%" cy="30%" r="65%">
+              <stop offset="0%" stopColor="#BAE6FD" />
+              <stop offset="45%" stopColor="#3B82F6" />
+              <stop offset="100%" stopColor="#1E3A8A" />
+            </radialGradient>
+            <filter id="pc-glow" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="3.5" result="b" />
+              <feMerge>
+                <feMergeNode in="b" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <rect width="320" height="180" fill="#04080F" />
+          <rect x="20" y="18" width="280" height="144" rx="26" fill="url(#pc-ice)" stroke="#06B6D4" strokeWidth="2.5" />
+          <rect x="24" y="22" width="272" height="136" rx="23" fill="none" stroke="#38BDF8" strokeOpacity="0.25" strokeWidth="1" />
+          <line x1="160" y1="20" x2="160" y2="160" stroke="#38BDF8" strokeOpacity="0.22" strokeWidth="2" />
+          <circle cx="160" cy="90" r="32" fill="none" stroke="#38BDF8" strokeOpacity="0.24" strokeWidth="2" />
+          {/* Speed motion streak */}
+          <line x1="95" y1="90" x2="160" y2="90" stroke="#FACC15" strokeWidth="5" strokeOpacity="0.45" filter="url(#pc-glow)" />
+          {/* Brushed striker pods */}
+          <circle cx="94" cy="90" r="19" fill="url(#pc-red)" stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="2" />
+          <circle cx="94" cy="90" r="8" fill="#1E293B" stroke="#FDBA74" strokeWidth="1.5" />
+          <circle cx="226" cy="90" r="19" fill="url(#pc-blue)" stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="2" />
+          <circle cx="226" cy="90" r="8" fill="#1E293B" stroke="#7DD3FC" strokeWidth="1.5" />
+          {/* Glowing puck */}
+          <circle cx="160" cy="90" r="10" fill="#FACC15" filter="url(#pc-glow)" />
+          <circle cx="158" cy="88" r="4" fill="#FEF9C3" />
         </svg>
       )}
 
       {game.id === 'bluff-cards' && (
         <svg viewBox="0 0 320 180" className="w-full h-full" preserveAspectRatio="xMidYMid slice">
-          <rect width="320" height="180" fill="#180D24" />
-          <rect x="44" y="34" width="96" height="122" rx="10" transform="rotate(-8 92 95)" fill="#0F172A" stroke="#EC4899" strokeWidth="2.5" />
-          <rect x="112" y="26" width="96" height="122" rx="10" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="2" />
-          <rect x="180" y="34" width="96" height="122" rx="10" transform="rotate(8 228 95)" fill="#F8FAFC" stroke="#EC4899" strokeWidth="2.5" />
-          <line x1="126" y1="54" x2="194" y2="54" stroke="#0F172A" strokeWidth="4" strokeLinecap="round" />
-          <line x1="126" y1="70" x2="180" y2="70" stroke="#64748B" strokeWidth="3" strokeLinecap="round" />
-          <line x1="194" y1="60" x2="260" y2="60" stroke="#EC4899" strokeWidth="4" strokeLinecap="round" />
-          <line x1="194" y1="76" x2="245" y2="76" stroke="#64748B" strokeWidth="3" strokeLinecap="round" />
+          <defs>
+            <radialGradient id="bc-velvet" cx="50%" cy="35%" r="75%">
+              <stop offset="0%" stopColor="#3B0764" />
+              <stop offset="60%" stopColor="#140924" />
+              <stop offset="100%" stopColor="#07040C" />
+            </radialGradient>
+            <linearGradient id="bc-card-dark" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#1E293B" />
+              <stop offset="100%" stopColor="#090D16" />
+            </linearGradient>
+            <linearGradient id="bc-card-light" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="100%" stopColor="#CBD5E1" />
+            </linearGradient>
+            <filter id="bc-shadow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="8" stdDeviation="6" floodColor="#000000" floodOpacity="0.65" />
+            </filter>
+          </defs>
+          <rect width="320" height="180" fill="url(#bc-velvet)" />
+          <ellipse cx="160" cy="40" rx="140" ry="60" fill="#EC4899" opacity="0.16" />
+          <g filter="url(#bc-shadow)">
+            <rect x="42" y="34" width="92" height="118" rx="10" transform="rotate(-11 88 93)" fill="url(#bc-card-dark)" stroke="#EC4899" strokeWidth="2" />
+            <rect x="114" y="24" width="92" height="118" rx="10" fill="url(#bc-card-light)" stroke="#FFFFFF" strokeWidth="1.5" />
+            <rect x="186" y="34" width="92" height="118" rx="10" transform="rotate(11 232 93)" fill="url(#bc-card-dark)" stroke="#A855F7" strokeWidth="2" />
+          </g>
+          <rect x="128" y="42" width="64" height="6" rx="3" fill="#0F172A" />
+          <rect x="128" y="56" width="48" height="4" rx="2" fill="#64748B" />
+          <rect x="128" y="68" width="54" height="4" rx="2" fill="#94A3B8" />
+          <rect x="128" y="106" width="38" height="12" rx="4" fill="#EC4899" />
+          <rect x="198" y="54" width="56" height="5" rx="2.5" transform="rotate(11 226 56)" fill="#F472B6" />
+          <rect x="196" y="68" width="42" height="4" rx="2" transform="rotate(11 217 70)" fill="#94A3B8" />
         </svg>
       )}
 
-      {game.coverImage && broken && (
-        <div
-          className="w-full h-full flex items-center justify-center p-4"
-          style={{
-            background: `linear-gradient(135deg, #0E1117 0%, ${game.accentColor}33 100%)`,
-          }}
-        >
-          <span className="font-display text-lg font-bold text-white text-center">
-            {game.title}
-          </span>
-        </div>
-      )}
+      {(!game.coverImage || broken) &&
+        game.id !== 'snake-clash' &&
+        game.id !== 'beat-drop' &&
+        game.id !== 'puck-clash' &&
+        game.id !== 'bluff-cards' && (
+          <div
+            className="w-full h-full flex items-center justify-center p-4"
+            style={{
+              background: `linear-gradient(135deg, #0E1117 0%, ${game.accentColor}33 100%)`,
+            }}
+          >
+            <span className="font-display text-lg font-bold text-white text-center">
+              {game.title}
+            </span>
+          </div>
+        )}
     </div>
   );
 }

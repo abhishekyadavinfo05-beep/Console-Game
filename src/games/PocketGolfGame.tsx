@@ -5,7 +5,12 @@ import {
   ControllerInputPayload,
   Player,
 } from '../shared/types';
-import { createStudioScene } from '../shared/threeEngine';
+import {
+  createLavaPBR,
+  createStoneMasonryPBR,
+  createStudioScene,
+  createTurfPBR,
+} from '../shared/threeEngine';
 import { sound } from '../utils/sound';
 import { GameStanding } from './AstroBumperGame';
 
@@ -118,35 +123,73 @@ export function PocketGolfGame({
     let studio: ReturnType<typeof createStudioScene>;
     try {
       studio = createStudioScene(mount, {
-        skyColor: 0x3b2622,
-        fogColor: 0x3b2622,
-        fogNear: 35,
-        fogFar: 135,
-        fov: 55,
+        skyColor: 0x221518,
+        fogColor: 0x451a14,
+        fogNear: 38,
+        fogFar: 145,
+        fov: 54,
         keyColor: 0xffedd5,
-        keyIntensity: 2.1,
+        keyIntensity: 2.25,
         hemiSky: 0xfdba74,
-        hemiGround: 0x9a3412,
-        hemiIntensity: 1.0,
+        hemiGround: 0x7c2d12,
+        hemiIntensity: 0.9,
+        bloomStrength: 0.46,
+        bloomThreshold: 0.78,
+        skyDome: {
+          zenithColor: 0x1a1116,
+          horizonColor: 0x9a3412,
+          sunColor: 0xfb923c,
+          sunDir: [0.3, 0.25, -0.92],
+        },
       });
     } catch {
       setHud((prev) => ({ ...prev, webglError: true }));
       return;
     }
 
-    const { scene, camera, startLoop, dispose } = studio;
+    const { scene, camera, renderer, startLoop, dispose } = studio;
 
-    // Molten Lava Sea surrounding the Volcano Golf Island (matching Image 4)
+    // Animated Molten Lava Sea surrounding the Volcano Golf Island
+    const lavaPBR = createLavaPBR(renderer);
+    lavaPBR.map.repeat.set(9, 9);
+    lavaPBR.emissiveMap.repeat.set(9, 9);
+    lavaPBR.bumpMap.repeat.set(9, 9);
     const lavaMat = new THREE.MeshStandardMaterial({
-      color: 0xea580c,
-      emissive: 0xdc2626,
-      emissiveIntensity: 0.9,
-      roughness: 0.35,
+      map: lavaPBR.map,
+      emissive: 0xffffff,
+      emissiveMap: lavaPBR.emissiveMap,
+      emissiveIntensity: 1.5,
+      bumpMap: lavaPBR.bumpMap,
+      bumpScale: 0.08,
+      roughness: 0.45,
     });
     const lavaSea = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), lavaMat);
     lavaSea.rotation.x = -Math.PI / 2;
     lavaSea.position.y = -1.2;
     scene.add(lavaSea);
+
+    const turfPBR = createTurfPBR(renderer);
+    turfPBR.map.repeat.set(2, 5);
+    turfPBR.bumpMap.repeat.set(2, 5);
+    turfPBR.roughnessMap.repeat.set(2, 5);
+    const turfMat = new THREE.MeshStandardMaterial({
+      map: turfPBR.map,
+      bumpMap: turfPBR.bumpMap,
+      bumpScale: 0.04,
+      roughnessMap: turfPBR.roughnessMap,
+      roughness: 0.85,
+    });
+
+    const basaltPBR = createStoneMasonryPBR(renderer);
+    basaltPBR.map.repeat.set(1, 6);
+    basaltPBR.bumpMap.repeat.set(1, 6);
+    const borderMat = new THREE.MeshStandardMaterial({
+      map: basaltPBR.map,
+      bumpMap: basaltPBR.bumpMap,
+      bumpScale: 0.06,
+      color: 0x57534e,
+      roughness: 0.88,
+    });
 
     // Jagged Obsidian Volcanic Rocks around the fairway perimeter
     const rockGeo = new THREE.DodecahedronGeometry(1, 0);
@@ -271,19 +314,18 @@ export function PocketGolfGame({
       // Green turf fairway
       const turf = new THREE.Mesh(
         new THREE.BoxGeometry(hole.width, 0.6, hole.length),
-        new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.8 })
+        turfMat
       );
       turf.position.y = -0.3;
       turf.receiveShadow = true;
       courseGroup.add(turf);
 
-      // Dark brown border rails
-      const railMat = new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.7 });
-      const leftR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.65, hole.length + 0.8), railMat);
+      // Weathered stone border rails
+      const leftR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.65, hole.length + 0.8), borderMat);
       leftR.position.set(-hw - 0.2, 0.3, 0);
       const rightR = leftR.clone();
       rightR.position.x = hw + 0.2;
-      const backR = new THREE.Mesh(new THREE.BoxGeometry(hole.width + 0.8, 0.65, 0.45), railMat);
+      const backR = new THREE.Mesh(new THREE.BoxGeometry(hole.width + 0.8, 0.65, 0.45), borderMat);
       backR.position.set(0, 0.3, hl + 0.2);
       const frontR = backR.clone();
       frontR.position.z = -hl - 0.2;
@@ -291,29 +333,35 @@ export function PocketGolfGame({
 
       // Obstacle walls
       for (const w of hole.walls) {
-        const wm = new THREE.Mesh(new THREE.BoxGeometry(w.w, 0.7, w.d), railMat);
+        const wm = new THREE.Mesh(new THREE.BoxGeometry(w.w, 0.7, w.d), borderMat);
         wm.position.set(w.x, 0.35, w.z);
         wm.castShadow = true;
         courseGroup.add(wm);
       }
 
-      // Cup & Red Flag
+      // Cup & Metallic Flagstick
       const cup = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.45, 0.45, 0.05, 16),
-        new THREE.MeshBasicMaterial({ color: 0x052e16 })
+        new THREE.CylinderGeometry(0.45, 0.45, 0.05, 18),
+        new THREE.MeshBasicMaterial({ color: 0x05180c })
       );
       cup.position.set(hole.cup.x, 0.02, hole.cup.z);
+      const cupRim = new THREE.Mesh(
+        new THREE.RingGeometry(0.42, 0.48, 24),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2, side: THREE.DoubleSide })
+      );
+      cupRim.rotation.x = -Math.PI / 2;
+      cupRim.position.set(hole.cup.x, 0.04, hole.cup.z);
       const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.05, 0.05, 3.2, 8),
-        new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+        new THREE.CylinderGeometry(0.05, 0.05, 3.2, 10),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.22 })
       );
       pole.position.set(hole.cup.x, 1.6, hole.cup.z);
       const flag = new THREE.Mesh(
         new THREE.BoxGeometry(1.1, 0.65, 0.06),
-        new THREE.MeshStandardMaterial({ color: 0xef4444 })
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 })
       );
       flag.position.set(hole.cup.x + 0.55, 2.8, hole.cup.z);
-      courseGroup.add(cup, pole, flag);
+      courseGroup.add(cup, cupRim, pole, flag);
     };
 
     const syncTurnHud = () => {
@@ -395,7 +443,11 @@ export function PocketGolfGame({
     const stopLoop = startLoop((dt, elapsed) => {
       if (finished) return;
       const hole = HOLES[holeIdx];
-      lavaMat.emissiveIntensity = 0.75 + Math.sin(elapsed * 2.5) * 0.25;
+      lavaMat.emissiveIntensity = 1.35 + Math.sin(elapsed * 2.2) * 0.25;
+      lavaPBR.map.offset.x = (elapsed * 0.014) % 1;
+      lavaPBR.map.offset.y = (elapsed * 0.009) % 1;
+      lavaPBR.emissiveMap.offset.copy(lavaPBR.map.offset);
+      lavaPBR.bumpMap.offset.copy(lavaPBR.map.offset);
 
       const active = roster[turnIdx];
 

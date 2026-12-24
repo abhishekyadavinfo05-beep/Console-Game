@@ -5,7 +5,11 @@ import {
   ControllerInputPayload,
   Player,
 } from '../shared/types';
-import { createStudioScene } from '../shared/threeEngine';
+import {
+  createBrushedSteelPBR,
+  createStudioScene,
+  createTurfPBR,
+} from '../shared/threeEngine';
 import { sound } from '../utils/sound';
 import { GameStanding } from './AstroBumperGame';
 
@@ -59,30 +63,38 @@ export function BabelTowerGame({
     let studio: ReturnType<typeof createStudioScene>;
     try {
       studio = createStudioScene(mount, {
-        skyColor: 0x38bdf8,
-        fogColor: 0xbae6fd,
-        fogNear: 35,
-        fogFar: 135,
+        skyColor: 0x1e4e8c,
+        fogColor: 0xdbeafe,
+        fogNear: 40,
+        fogFar: 150,
         fov: 52,
         keyColor: 0xfff5d6,
-        keyIntensity: 2.4,
+        keyIntensity: 2.45,
         hemiSky: 0xbae6fd,
         hemiGround: 0x334155,
-        hemiIntensity: 0.95,
+        hemiIntensity: 0.9,
+        bloomStrength: 0.28,
+        bloomThreshold: 0.88,
+        skyDome: {
+          zenithColor: 0x1d4ed8,
+          horizonColor: 0xe0f2fe,
+          sunColor: 0xfff5d6,
+          sunDir: [0.4, 0.35, -0.84],
+        },
       });
     } catch {
       setHud((prev) => ({ ...prev, webglError: true }));
       return;
     }
 
-    const { scene, camera, startLoop, dispose } = studio;
+    const { scene, camera, renderer, startLoop, dispose } = studio;
 
-    // Sky Backdrop + Floating Clouds
-    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+    // Sky Backdrop + Soft Atmospheric Clouds
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.96 });
     for (let c = 0; c < 10; c++) {
       const cloud = new THREE.Group();
-      const s1 = new THREE.Mesh(new THREE.SphereGeometry(2.4, 12, 10), cloudMat);
-      const s2 = new THREE.Mesh(new THREE.SphereGeometry(1.8, 12, 10), cloudMat);
+      const s1 = new THREE.Mesh(new THREE.SphereGeometry(2.4, 14, 12), cloudMat);
+      const s2 = new THREE.Mesh(new THREE.SphereGeometry(1.8, 14, 12), cloudMat);
       s2.position.set(2.1, -0.4, 0.3);
       cloud.add(s1, s2);
       cloud.position.set((c % 2 === 0 ? -1 : 1) * (10 + (c % 4) * 5), 6 + c * 2.2, -16 - (c % 3) * 8);
@@ -90,17 +102,34 @@ export function BabelTowerGame({
     }
 
     // Island Foundation Pedestal
+    const turfPBR = createTurfPBR(renderer);
+    turfPBR.map.repeat.set(3, 3);
     const island = new THREE.Mesh(
-      new THREE.CylinderGeometry(8.5, 11, 2.4, 24),
-      new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.85 })
+      new THREE.CylinderGeometry(8.5, 11, 2.4, 28),
+      new THREE.MeshStandardMaterial({
+        map: turfPBR.map,
+        bumpMap: turfPBR.bumpMap,
+        bumpScale: 0.04,
+        roughness: 0.88,
+      })
     );
     island.position.y = -1.2;
     island.receiveShadow = true;
     scene.add(island);
 
+    const steelPBR = createBrushedSteelPBR(renderer);
+    const steelMat = new THREE.MeshStandardMaterial({
+      map: steelPBR.map,
+      bumpMap: steelPBR.bumpMap,
+      bumpScale: 0.03,
+      roughnessMap: steelPBR.roughnessMap,
+      metalness: 0.78,
+      roughness: 0.32,
+    });
+
     const baseBlock = new THREE.Mesh(
       new THREE.BoxGeometry(BLOCK_W + 0.5, BLOCK_H, BLOCK_W + 0.5),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.3 })
+      steelMat
     );
     baseBlock.position.set(0, BLOCK_H / 2, 0);
     baseBlock.castShadow = true;
@@ -145,16 +174,16 @@ export function BabelTowerGame({
       });
     }
 
-    // Swinging Yellow Crane + Active Block
+    // Swinging Industrial Crane + Architectural Skyscraper Floor Module
     const craneGroup = new THREE.Group();
     const craneBoom = new THREE.Mesh(
-      new THREE.BoxGeometry(11, 0.35, 0.45),
-      new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.35, metalness: 0.4 })
+      new THREE.BoxGeometry(11, 0.38, 0.48),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.38, metalness: 0.55 })
     );
     craneBoom.position.y = 4.2;
     const cable = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.05, 0.05, 3.2, 6),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a })
+      new THREE.CylinderGeometry(0.05, 0.05, 3.2, 8),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8 })
     );
     cable.position.y = 2.6;
     craneGroup.add(craneBoom, cable);
@@ -162,22 +191,36 @@ export function BabelTowerGame({
 
     const createBlockMesh = (colorHex: string) => {
       const grp = new THREE.Group();
-      const core = new THREE.Mesh(
-        new THREE.BoxGeometry(BLOCK_W, BLOCK_H, BLOCK_W),
-        new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color(colorHex),
-          roughness: 0.25,
-          metalness: 0.15,
-          clearcoat: 0.7,
-        })
-      );
+      const glassFacade = new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(colorHex),
+        roughness: 0.12,
+        metalness: 0.45,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+      });
+      const core = new THREE.Mesh(new THREE.BoxGeometry(BLOCK_W, BLOCK_H, BLOCK_W), glassFacade);
       core.castShadow = true;
       core.receiveShadow = true;
-      const trim = new THREE.Mesh(
-        new THREE.BoxGeometry(BLOCK_W + 0.06, 0.22, BLOCK_W + 0.06),
-        new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.25 })
+
+      // Structural steel floor slab + sunlit window band
+      const slab = new THREE.Mesh(
+        new THREE.BoxGeometry(BLOCK_W + 0.08, 0.16, BLOCK_W + 0.08),
+        steelMat
       );
-      grp.add(core, trim);
+      slab.position.y = -BLOCK_H * 0.42;
+      const topSlab = slab.clone();
+      topSlab.position.y = BLOCK_H * 0.42;
+
+      const litWindows = new THREE.Mesh(
+        new THREE.BoxGeometry(BLOCK_W + 0.03, 0.24, BLOCK_W + 0.03),
+        new THREE.MeshStandardMaterial({
+          color: 0xfef3c7,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 0.55,
+          roughness: 0.2,
+        })
+      );
+      grp.add(core, slab, topSlab, litWindows);
       return grp;
     };
 

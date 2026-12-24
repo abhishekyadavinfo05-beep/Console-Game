@@ -5,7 +5,11 @@ import {
   ControllerInputPayload,
   Player,
 } from '../shared/types';
-import { createRoadTexture, createStudioScene } from '../shared/threeEngine';
+import {
+  buildSupercarMesh,
+  createAsphaltPBR,
+  createStudioScene,
+} from '../shared/threeEngine';
 import { sound } from '../utils/sound';
 import { GameStanding } from './AstroBumperGame';
 
@@ -32,7 +36,7 @@ interface Racer3D {
   finished: boolean;
   finishTime: number;
   mesh: THREE.Group;
-  wheels: THREE.Mesh[];
+  wheels: THREE.Object3D[];
   flame: THREE.Mesh;
 }
 
@@ -50,94 +54,18 @@ const BOT_COLORS = ['#38BDF8', '#F59E0B', '#A855F7', '#10B981'];
 
 function buildSupercarModel(colorHex: string): {
   group: THREE.Group;
-  wheels: THREE.Mesh[];
+  wheels: THREE.Object3D[];
   flame: THREE.Mesh;
 } {
-  const group = new THREE.Group();
-  const bodyPaint = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(colorHex),
-    metalness: 0.65,
-    roughness: 0.22,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
-  });
+  const { group, wheels } = buildSupercarMesh(colorHex, { wing: true });
 
-  // 1. Lower sculpted chassis
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.52, 4.35), bodyPaint);
-  chassis.position.y = 0.48;
-  chassis.castShadow = true;
-  group.add(chassis);
-
-  // 2. Front aero splitter
-  const splitter = new THREE.Mesh(
-    new THREE.BoxGeometry(2.14, 0.12, 0.55),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.4 })
-  );
-  splitter.position.set(0, 0.22, -2.02);
-  group.add(splitter);
-
-  // 3. Tinted cockpit canopy
-  const canopy = new THREE.Mesh(
-    new THREE.BoxGeometry(1.52, 0.48, 2.0),
-    new THREE.MeshPhysicalMaterial({
-      color: 0x0b1220,
-      metalness: 0.4,
-      roughness: 0.08,
-      clearcoat: 1,
-    })
-  );
-  canopy.position.set(0, 0.9, 0.1);
-  canopy.castShadow = true;
-  group.add(canopy);
-
-  // 4. Rear GT Spoiler Wing
-  const wing = new THREE.Mesh(
-    new THREE.BoxGeometry(2.1, 0.1, 0.45),
-    new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4, metalness: 0.5 })
-  );
-  wing.position.set(0, 1.08, 1.92);
-  group.add(wing);
-
-  // 5. Headlights & Taillights
-  const tailMat = new THREE.MeshStandardMaterial({
-    color: 0xff2244,
-    emissive: 0xff1133,
-    emissiveIntensity: 2.2,
-  });
-  for (const sx of [-0.72, 0.72]) {
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.08), tailMat);
-    tail.position.set(sx, 0.56, 2.18);
-    group.add(tail);
-  }
-
-  // 6. 4 Metallic Wheels + Tires
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.85 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.18 });
-  const wheels: THREE.Mesh[] = [];
-  const wheelOffsets: [number, number][] = [
-    [-1.02, -1.35],
-    [1.02, -1.35],
-    [-1.02, 1.35],
-    [1.02, 1.35],
-  ];
-  for (const [wx, wz] of wheelOffsets) {
-    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.28, 16), tireMat);
-    tire.rotation.z = Math.PI / 2;
-    tire.position.set(wx, 0.38, wz);
-    tire.castShadow = true;
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.3, 12), rimMat);
-    tire.add(rim);
-    group.add(tire);
-    wheels.push(tire);
-  }
-
-  // 7. Nitro Exhaust Cone
+  // Twin plasma nitro exhaust flare
   const flame = new THREE.Mesh(
-    new THREE.ConeGeometry(0.32, 1.4, 10),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })
+    new THREE.ConeGeometry(0.28, 1.5, 12),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 })
   );
   flame.rotation.x = Math.PI / 2;
-  flame.position.set(0, 0.42, 2.85);
+  flame.position.set(0, 0.36, 2.85);
   flame.visible = false;
   group.add(flame);
 
@@ -170,16 +98,24 @@ export function GtHorizonGame({
     let studio: ReturnType<typeof createStudioScene>;
     try {
       studio = createStudioScene(mount, {
-        skyColor: 0x1e1035,
-        fogColor: 0x3b184f,
-        fogNear: 55,
-        fogFar: 230,
+        skyColor: 0x0f172a,
+        fogColor: 0x4c1d3d,
+        fogNear: 65,
+        fogFar: 250,
         fov: 62,
         keyColor: 0xffb36b,
-        keyIntensity: 2.5,
-        hemiSky: 0xf472b6,
-        hemiGround: 0x1e293b,
-        hemiIntensity: 0.95,
+        keyIntensity: 2.6,
+        hemiSky: 0xfb923c,
+        hemiGround: 0x111827,
+        hemiIntensity: 0.85,
+        bloomStrength: 0.42,
+        bloomThreshold: 0.82,
+        skyDome: {
+          zenithColor: 0x090d1f,
+          horizonColor: 0x9a3412,
+          sunColor: 0xfde047,
+          sunDir: [0, 0.14, -0.99],
+        },
       });
     } catch {
       setHud((prev) => ({ ...prev, webglError: true }));
@@ -188,35 +124,34 @@ export function GtHorizonGame({
 
     const { scene, camera, renderer, startLoop, dispose } = studio;
 
-    // Sunset Horizon Sky Gradient + Glowing Sun Sphere
-    const skyCanvas = document.createElement('canvas');
-    skyCanvas.width = 4;
-    skyCanvas.height = 256;
-    const sctx = skyCanvas.getContext('2d')!;
-    const sgrad = sctx.createLinearGradient(0, 0, 0, 256);
-    sgrad.addColorStop(0, '#0B1026');
-    sgrad.addColorStop(0.5, '#4C1D95');
-    sgrad.addColorStop(0.8, '#F97316');
-    sgrad.addColorStop(1, '#FDE047');
-    sctx.fillStyle = sgrad;
-    sctx.fillRect(0, 0, 4, 256);
-    const skyTex = new THREE.CanvasTexture(skyCanvas);
-    skyTex.colorSpace = THREE.SRGBColorSpace;
-    scene.background = skyTex;
+    // Distant Sunset Mountain Ridge Silhouettes
+    const ridgeGeo = new THREE.ConeGeometry(28, 36, 5);
+    const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x161224, roughness: 0.95, flatShading: true });
+    for (let m = 0; m < 18; m++) {
+      const side = m % 2 === 0 ? -1 : 1;
+      const peak = new THREE.Mesh(ridgeGeo, ridgeMat);
+      peak.position.set(side * (42 + (m % 4) * 18), 14, -180 + (m % 6) * 28);
+      peak.scale.set(1.2 + (m % 3) * 0.4, 0.7 + (m % 4) * 0.35, 1.3);
+      peak.rotation.y = m * 0.7;
+      scene.add(peak);
+    }
 
-    const sunDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(28, 32),
-      new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false })
-    );
-    sunDisc.position.set(0, 26, -210);
-    scene.add(sunDisc);
-
-    // Endless Highway Asphalt + Side Desert Ground
-    const roadTex = createRoadTexture(renderer);
+    // Wet-sheen Highway Asphalt + Side Terrain
+    const roadPBR = createAsphaltPBR(renderer, { wetSheen: true });
+    const roadTex = roadPBR.map;
     roadTex.repeat.set(1, 14);
+    roadPBR.bumpMap.repeat.set(1, 14);
+    roadPBR.roughnessMap.repeat.set(1, 14);
     const roadMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(ROAD_HALF_W * 2, 340),
-      new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.55, metalness: 0.15 })
+      new THREE.MeshStandardMaterial({
+        map: roadTex,
+        bumpMap: roadPBR.bumpMap,
+        bumpScale: 0.035,
+        roughnessMap: roadPBR.roughnessMap,
+        roughness: 0.52,
+        metalness: 0.25,
+      })
     );
     roadMesh.rotation.x = -Math.PI / 2;
     roadMesh.position.set(0, 0.02, -120);
@@ -224,15 +159,15 @@ export function GtHorizonGame({
     scene.add(roadMesh);
 
     const desertGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(240, 340),
-      new THREE.MeshStandardMaterial({ color: 0x1e1930, roughness: 0.95 })
+      new THREE.PlaneGeometry(260, 340),
+      new THREE.MeshStandardMaterial({ color: 0x151220, roughness: 0.95 })
     );
     desertGround.rotation.x = -Math.PI / 2;
     desertGround.position.set(0, 0, -120);
     scene.add(desertGround);
 
     // Metallic Highway Guardrails + Overhead Neon Gantries
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.3 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.26 });
     for (const side of [-1, 1]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.75, 340), railMat);
       rail.position.set(side * (ROAD_HALF_W + 0.3), 0.55, -120);
@@ -241,8 +176,12 @@ export function GtHorizonGame({
 
     const gantryCount = 10;
     const gantries: THREE.Group[] = [];
-    const gantryMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.3 });
-    const neonMat = new THREE.MeshBasicMaterial({ color: 0xff5a36 });
+    const gantryMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.28 });
+    const neonMat = new THREE.MeshStandardMaterial({
+      color: 0xff5a36,
+      emissive: 0xff5a36,
+      emissiveIntensity: 2.8,
+    });
     for (let i = 0; i < gantryCount; i++) {
       const g = new THREE.Group();
       const pL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 6.2, 0.45), gantryMat);
@@ -468,6 +407,8 @@ export function GtHorizonGame({
       const hero = racers[0];
       const baseZ = hero.z;
       roadTex.offset.y = -(baseZ * 0.04) % 1;
+      roadPBR.bumpMap.offset.y = roadTex.offset.y;
+      roadPBR.roughnessMap.offset.y = roadTex.offset.y;
 
       for (const r of racers) {
         const relZ = -(r.z - baseZ);
@@ -562,8 +503,6 @@ export function GtHorizonGame({
       stopLoop();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
-      skyTex.dispose();
-      roadTex.dispose();
       dispose();
     };
   }, [players, fillBots, inputsRef, onSendHud, onVibrate, onGameOver]);

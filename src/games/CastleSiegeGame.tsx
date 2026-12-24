@@ -383,52 +383,84 @@ export function CastleSiegeGame({
         }
       }
 
-      // === RENDER AIRCONSOLE CASTLE SIEGE SCENE (matching Image 5) ===
+      // === CINEMATIC MEDIEVAL SIEGE SCENE ===
       const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
-      skyGrad.addColorStop(0, '#93C5FD');
-      skyGrad.addColorStop(0.7, '#DBEAFE');
-      skyGrad.addColorStop(1, '#FEF3C7');
+      skyGrad.addColorStop(0, '#0F172A');
+      skyGrad.addColorStop(0.45, '#1E293B');
+      skyGrad.addColorStop(0.78, '#7C2D12');
+      skyGrad.addColorStop(1, '#F59E0B');
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, W, H);
 
-      // Soft Clouds
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      for (const [cx, cy, cr] of [
-        [240, 140, 42],
-        [620, 110, 52],
-        [940, 155, 44],
+      // Low Sun Horizon Glow
+      const sunGlow = ctx.createRadialGradient(W * 0.5, GROUND_Y - 110, 12, W * 0.5, GROUND_Y - 110, 320);
+      sunGlow.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+      sunGlow.addColorStop(0.45, 'rgba(249, 115, 22, 0.22)');
+      sunGlow.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = sunGlow;
+      ctx.fillRect(0, 0, W, GROUND_Y);
+
+      // Distant Mountain Range Silhouettes
+      ctx.fillStyle = '#1E293B';
+      ctx.beginPath();
+      ctx.moveTo(0, GROUND_Y);
+      ctx.lineTo(140, GROUND_Y - 125);
+      ctx.lineTo(310, GROUND_Y - 58);
+      ctx.lineTo(520, GROUND_Y - 155);
+      ctx.lineTo(740, GROUND_Y - 72);
+      ctx.lineTo(960, GROUND_Y - 140);
+      ctx.lineTo(W, GROUND_Y - 50);
+      ctx.lineTo(W, GROUND_Y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Atmospheric Clouds Lit by Sunset
+      ctx.fillStyle = 'rgba(253, 186, 116, 0.14)';
+      for (const [cx, cy, rw] of [
+        [210, 130, 180],
+        [600, 102, 230],
+        [950, 148, 195],
       ]) {
         ctx.beginPath();
-        ctx.arc(cx, cy, cr, 0, Math.PI * 2);
-        ctx.arc(cx + cr * 0.7, cy + 8, cr * 0.75, 0, Math.PI * 2);
-        ctx.arc(cx - cr * 0.7, cy + 10, cr * 0.7, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, rw * 0.5, 18, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx + 35, cy + 8, rw * 0.36, 13, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Rolling Olive Hills matching Image 5
-      ctx.fillStyle = '#65A30D';
+      // Midground Ridge & Ruined Ramparts
+      ctx.fillStyle = '#162032';
       ctx.beginPath();
       ctx.moveTo(0, GROUND_Y);
-      ctx.quadraticCurveTo(320, 380, 620, GROUND_Y);
-      ctx.quadraticCurveTo(920, 395, W, GROUND_Y);
+      ctx.quadraticCurveTo(320, GROUND_Y - 64, 620, GROUND_Y);
+      ctx.quadraticCurveTo(920, GROUND_Y - 52, W, GROUND_Y);
       ctx.lineTo(W, H);
       ctx.lineTo(0, H);
       ctx.fill();
 
-      ctx.fillStyle = '#4D7C0F';
-      ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
-      ctx.fillStyle = '#B45309';
-      ctx.fillRect(0, GROUND_Y + 10, W, H - GROUND_Y);
+      // Stratified Fortress Ground Deck
+      const turfGrad = ctx.createLinearGradient(0, GROUND_Y, 0, GROUND_Y + 14);
+      turfGrad.addColorStop(0, '#365314');
+      turfGrad.addColorStop(1, '#1A2E05');
+      ctx.fillStyle = turfGrad;
+      ctx.fillRect(0, GROUND_Y, W, 14);
 
-      // Dotted Parabolic Trail
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      for (const d of trailDots) {
+      const earthGrad = ctx.createLinearGradient(0, GROUND_Y + 14, 0, H);
+      earthGrad.addColorStop(0, '#292524');
+      earthGrad.addColorStop(1, '#0C0A09');
+      ctx.fillStyle = earthGrad;
+      ctx.fillRect(0, GROUND_Y + 14, W, H - (GROUND_Y + 14));
+
+      // Glowing Parabolic Smoke/Ember Trail
+      for (let t = 0; t < trailDots.length; t++) {
+        const d = trailDots[t];
+        const fade = 0.25 + (t / Math.max(1, trailDots.length)) * 0.65;
+        ctx.fillStyle = `rgba(251, 146, 60, ${fade})`;
         ctx.beginPath();
-        ctx.arc(d.x, d.y, 4, 0, Math.PI * 2);
+        ctx.arc(d.x, d.y, 3.2, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Draw Physics Blocks & Heroes
+      // Draw Realistic Shaded Siege Structures, Powder Kegs, Molten Shot & Knights
       for (const b of blocks) {
         if (b.alive === false) continue;
         ctx.save();
@@ -436,82 +468,168 @@ export function CastleSiegeGame({
         ctx.rotate(b.body.angle);
 
         if (b.material === 'boulder') {
-          ctx.fillStyle = '#1E293B';
+          const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, 28);
+          halo.addColorStop(0, 'rgba(249, 115, 22, 0.55)');
+          halo.addColorStop(1, 'rgba(249, 115, 22, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(0, 0, 28, 0, Math.PI * 2);
+          ctx.fill();
+
+          const ironGrad = ctx.createRadialGradient(-5, -5, 2, 0, 0, 17);
+          ironGrad.addColorStop(0, '#94A3B8');
+          ironGrad.addColorStop(0.45, '#334155');
+          ironGrad.addColorStop(1, '#0F172A');
+          ctx.fillStyle = ironGrad;
           ctx.beginPath();
           ctx.arc(0, 0, 17, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = '#FACC15';
-          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = '#F97316';
+          ctx.lineWidth = 2;
           ctx.stroke();
         } else if (b.material === 'hero') {
-          ctx.fillStyle = b.team === 'GREEN' ? '#22C55E' : '#A855F7';
+          const teamGlow = b.team === 'GREEN' ? '#10B981' : '#8B5CF6';
+          const armorGrad = ctx.createRadialGradient(-4, -5, 2, 0, 0, 14);
+          armorGrad.addColorStop(0, '#CBD5E1');
+          armorGrad.addColorStop(0.55, '#475569');
+          armorGrad.addColorStop(1, '#0F172A');
+          ctx.fillStyle = armorGrad;
           ctx.beginPath();
-          ctx.arc(0, 0, 13, 0, Math.PI * 2);
+          ctx.arc(0, 0, 13.5, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = '#FFFFFF';
+
+          // Helmet Crest Plume
+          ctx.fillStyle = teamGlow;
           ctx.beginPath();
-          ctx.arc(-4, -3, 3.5, 0, Math.PI * 2);
-          ctx.arc(4, -3, 3.5, 0, Math.PI * 2);
+          ctx.arc(0, -11, 5.5, Math.PI, 0);
           ctx.fill();
+
+          // Glowing Steel Visor Slit
+          ctx.fillStyle = '#020617';
+          ctx.fillRect(-8, -3, 16, 4.5);
+          ctx.fillStyle = teamGlow;
+          ctx.fillRect(-6, -2, 12, 2.2);
+
+          ctx.strokeStyle = teamGlow;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, 13.5, 0, Math.PI * 2);
+          ctx.stroke();
         } else if (b.material === 'tnt') {
-          ctx.fillStyle = '#DC2626';
+          // Iron-Banded Volatile Powder Keg
+          const kegGrad = ctx.createLinearGradient(-b.w / 2, 0, b.w / 2, 0);
+          kegGrad.addColorStop(0, '#451A03');
+          kegGrad.addColorStop(0.5, '#78350F');
+          kegGrad.addColorStop(1, '#451A03');
+          ctx.fillStyle = kegGrad;
+          ctx.beginPath();
+          ctx.roundRect(-b.w / 2, -b.h / 2, b.w, b.h, 4);
+          ctx.fill();
+
+          // Steel Hoops + Warning Ember Core
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(-b.w / 2, -b.h / 2 + 3, b.w, 4);
+          ctx.fillRect(-b.w / 2, b.h / 2 - 7, b.w, 4);
+          ctx.fillStyle = '#EF4444';
+          ctx.beginPath();
+          ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
+        } else if (b.material === 'stone') {
+          // Weathered Ashlar Masonry Block
+          const stGrad = ctx.createLinearGradient(0, -b.h / 2, 0, b.h / 2);
+          stGrad.addColorStop(0, '#64748B');
+          stGrad.addColorStop(1, '#334155');
+          ctx.fillStyle = stGrad;
           ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
-          ctx.fillStyle = '#FEF08A';
-          ctx.font = 'bold 12px sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText('TNT', 0, 4);
+          ctx.fillStyle = 'rgba(255,255,255,0.14)';
+          ctx.fillRect(-b.w / 2 + 1, -b.h / 2 + 1, b.w - 2, 2);
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
         } else {
-          ctx.fillStyle = b.material === 'stone' ? '#475569' : '#92400E';
-          ctx.strokeStyle = '#1E293B';
-          ctx.lineWidth = 2;
+          // Reinforced Oak Timber Beam
+          const woodGrad = ctx.createLinearGradient(0, -b.h / 2, 0, b.h / 2);
+          woodGrad.addColorStop(0, '#92400E');
+          woodGrad.addColorStop(1, '#451A03');
+          ctx.fillStyle = woodGrad;
           ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+          ctx.fillStyle = '#1E293B';
+          ctx.fillRect(-b.w / 2 + 2, -b.h / 2 + 2, 4, 4);
+          ctx.fillRect(b.w / 2 - 6, -b.h / 2 + 2, 4, 4);
+          ctx.strokeStyle = '#1C1917';
+          ctx.lineWidth = 1.5;
           ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
         }
         ctx.restore();
       }
 
-      // Explosions
+      // Multi-layered Fireball & Shockwave Explosions
       for (const ex of explosions) {
-        const rad = 18 + ex.age * 165;
-        ctx.fillStyle = `rgba(249, 115, 22, ${Math.max(0, 0.85 - ex.age * 1.6)})`;
+        const p = Math.min(1, ex.age / 0.55);
+        const rad = 20 + ex.age * 175;
+        const exGrad = ctx.createRadialGradient(ex.x, ex.y, 2, ex.x, ex.y, rad);
+        exGrad.addColorStop(0, `rgba(254, 249, 195, ${Math.max(0, 1 - p)})`);
+        exGrad.addColorStop(0.45, `rgba(249, 115, 22, ${Math.max(0, 0.85 - p * 0.85)})`);
+        exGrad.addColorStop(1, 'rgba(124, 45, 18, 0)');
+        ctx.fillStyle = exGrad;
         ctx.beginPath();
         ctx.arc(ex.x, ex.y, rad, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Top Center BEST OF 5 Scoreboard matching Image 5
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.fillRect(W / 2 - 220, 14, 440, 56);
-      ctx.fillStyle = '#22C55E';
-      ctx.fillRect(W / 2 - 220, 14, 150, 56);
-      ctx.fillStyle = '#A855F7';
-      ctx.fillRect(W / 2 + 70, 14, 150, 56);
+      // Sleek Dark Slate Scoreboard
+      ctx.fillStyle = 'rgba(11, 15, 23, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 220, 14, 440, 56, 12);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.85)';
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 216, 18, 146, 48, 8);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(139, 92, 246, 0.85)';
+      ctx.beginPath();
+      ctx.roundRect(W / 2 + 70, 18, 146, 48, 8);
+      ctx.fill();
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 13px sans-serif';
+      ctx.font = 'bold 13px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`GREEN (${greenAlive} Alive)`, W / 2 - 145, 47);
-      ctx.fillText(`PURPLE (${purpleAlive} Alive)`, W / 2 + 145, 47);
-      ctx.fillStyle = '#FACC15';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.fillText('BEST OF 5', W / 2, 32);
+      ctx.fillText(`GREEN · ${greenAlive} LEFT`, W / 2 - 143, 47);
+      ctx.fillText(`PURPLE · ${purpleAlive} LEFT`, W / 2 + 143, 47);
+      ctx.fillStyle = '#FBBF24';
+      ctx.font = 'bold 10px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText('BEST OF 5', W / 2, 33);
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 22px monospace';
-      ctx.fillText(`${greenRounds} - ${purpleRounds}`, W / 2, 58);
+      ctx.font = 'bold 22px "JetBrains Mono", monospace';
+      ctx.fillText(`${greenRounds} - ${purpleRounds}`, W / 2, 57);
 
-      // Active Turn Banner
+      // Active Turn Pill
       const shooter = roster[turnIdx];
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.fillRect(W / 2 - 140, 78, 280, 28);
+      ctx.fillStyle = 'rgba(11, 15, 23, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 140, 78, 280, 28, 8);
+      ctx.fill();
       ctx.fillStyle = shooter.color;
-      ctx.font = 'bold 14px sans-serif';
+      ctx.font = 'bold 13px "Plus Jakarta Sans", sans-serif';
       ctx.fillText(`TURN: ${shooter.name.toUpperCase()} (${shooter.team})`, W / 2, 97);
 
       if (roundBanner) {
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-        ctx.fillRect(W / 2 - 210, H / 2 - 42, 420, 84);
-        ctx.fillStyle = '#FACC15';
-        ctx.font = 'bold 30px sans-serif';
+        ctx.fillStyle = 'rgba(11, 15, 23, 0.92)';
+        ctx.beginPath();
+        ctx.roundRect(W / 2 - 210, H / 2 - 42, 420, 84, 16);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.5)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#FBBF24';
+        ctx.font = 'bold 28px "Plus Jakarta Sans", sans-serif';
         ctx.fillText(roundBanner, W / 2, H / 2 + 10);
       }
 

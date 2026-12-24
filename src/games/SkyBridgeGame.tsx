@@ -5,7 +5,12 @@ import {
   ControllerInputPayload,
   Player,
 } from '../shared/types';
-import { createStudioScene } from '../shared/threeEngine';
+import {
+  buildArmoredRunnerMesh,
+  createBrushedSteelPBR,
+  createStoneMasonryPBR,
+  createStudioScene,
+} from '../shared/threeEngine';
 import { sound } from '../utils/sound';
 import { GameStanding } from './AstroBumperGame';
 
@@ -46,109 +51,21 @@ const BRIDGE_HALF_W = 4.6;
 const BOT_NAMES = ['Knight', 'Pixie', 'Wizard', 'Spark'];
 const BOT_COLORS = ['#38BDF8', '#FB7185', '#A855F7', '#F59E0B'];
 
-function createCobbleTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 512;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#D4B483';
-  ctx.fillRect(0, 0, 256, 512);
-
-  // Subtle tile grid matching Image 2 bridge paving
-  ctx.strokeStyle = 'rgba(120, 75, 35, 0.35)';
-  ctx.lineWidth = 4;
-  for (let y = 0; y < 512; y += 64) {
-    for (let x = 0; x < 256; x += 64) {
-      ctx.fillStyle = (x / 64 + y / 64) % 2 === 0 ? '#DFC191' : '#CCA870';
-      ctx.fillRect(x + 2, y + 2, 60, 60);
-      ctx.strokeRect(x + 2, y + 2, 60, 60);
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  return tex;
-}
-
-function buildPartyRunnerModel(colorHex: string, variant: number): {
+function buildPartyRunnerModel(colorHex: string): {
   group: THREE.Group;
   legs: [THREE.Mesh, THREE.Mesh];
 } {
-  const group = new THREE.Group();
-  const mainMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(colorHex),
-    roughness: 0.35,
-    clearcoat: 0.5,
-  });
+  const { group, leftLeg, rightLeg } = buildArmoredRunnerMesh(colorHex);
 
-  // 1. Glowing colored square tile marker beneath feet (just like Image 2!)
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.55, 0.72, 4),
+    new THREE.RingGeometry(0.48, 0.62, 24),
     new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), side: THREE.DoubleSide })
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.rotation.z = Math.PI / 4;
-  ring.position.y = 0.04;
+  ring.position.y = 0.03;
   group.add(ring);
 
-  // 2. Cute legs
-  const bootMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
-  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.25, 4, 8), bootMat);
-  legL.position.set(-0.22, 0.26, 0);
-  const legR = legL.clone();
-  legR.position.x = 0.22;
-  group.add(legL, legR);
-
-  // 3. Round chunky body / cloak
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.54, 14, 12), mainMat);
-  body.scale.set(1, 1.15, 0.95);
-  body.position.y = 0.85;
-  body.castShadow = true;
-  group.add(body);
-
-  // 4. Eyes
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-  for (const ex of [-0.18, 0.18]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), eyeMat);
-    eye.position.set(ex, 1.02, -0.46);
-    const pup = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), pupilMat);
-    pup.position.set(ex, 1.02, -0.54);
-    group.add(eye, pup);
-  }
-
-  // 5. Hat / Horns / Ears per character
-  const accentMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
-  if (variant % 3 === 0) {
-    // Cowboy / wizard brimmed hat
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.08, 12), accentMat);
-    brim.position.y = 1.44;
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.55, 10), accentMat);
-    crown.position.y = 1.72;
-    group.add(brim, crown);
-  } else if (variant % 3 === 1) {
-    // Bunny/cat ears
-    const earL = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.48, 8), mainMat);
-    earL.position.set(-0.28, 1.56, 0);
-    earL.rotation.z = 0.22;
-    const earR = earL.clone();
-    earR.position.x = 0.28;
-    earR.rotation.z = -0.22;
-    group.add(earL, earR);
-  } else {
-    // Viking horns
-    const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.42, 8), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
-    hornL.position.set(-0.36, 1.46, 0);
-    hornL.rotation.z = 0.55;
-    const hornR = hornL.clone();
-    hornR.position.x = 0.36;
-    hornR.rotation.z = -0.55;
-    group.add(hornL, hornR);
-  }
-
-  return { group, legs: [legL, legR] };
+  return { group, legs: [leftLeg, rightLeg] };
 }
 
 export function SkyBridgeGame({
@@ -174,16 +91,24 @@ export function SkyBridgeGame({
     let studio: ReturnType<typeof createStudioScene>;
     try {
       studio = createStudioScene(mount, {
-        skyColor: 0x60a5fa,
-        fogColor: 0xbae6fd,
-        fogNear: 55,
-        fogFar: 220,
-        fov: 60,
-        keyColor: 0xfffbeb,
-        keyIntensity: 2.3,
+        skyColor: 0x2b6cb0,
+        fogColor: 0xd8e8f8,
+        fogNear: 60,
+        fogFar: 230,
+        fov: 58,
+        keyColor: 0xfff3d6,
+        keyIntensity: 2.45,
         hemiSky: 0x93c5fd,
-        hemiGround: 0xe0f2fe,
-        hemiIntensity: 1.1,
+        hemiGround: 0x94a3b8,
+        hemiIntensity: 0.9,
+        bloomStrength: 0.28,
+        bloomThreshold: 0.86,
+        skyDome: {
+          zenithColor: 0x1e4e8c,
+          horizonColor: 0xe6d8c3,
+          sunColor: 0xffe4b5,
+          sunDir: [0.42, 0.32, -0.85],
+        },
       });
     } catch {
       setHud((prev) => ({ ...prev, webglError: true }));
@@ -192,9 +117,9 @@ export function SkyBridgeGame({
 
     const { scene, camera, renderer, startLoop, dispose } = studio;
 
-    // Fluffy Cloud Sea below the Sky Bridge (Instanced)
-    const cloudGeo = new THREE.SphereGeometry(1, 12, 10);
-    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+    // Sunlit Cloud Sea below the Sky Bridge (Instanced)
+    const cloudGeo = new THREE.SphereGeometry(1, 14, 12);
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.96 });
     const cloudCount = 65;
     const clouds = new THREE.InstancedMesh(cloudGeo, cloudMat, cloudCount);
     const dummy = new THREE.Object3D();
@@ -214,78 +139,102 @@ export function SkyBridgeGame({
     clouds.frustumCulled = false;
     scene.add(clouds);
 
-    // Cobblestone Sky Bridge Deck
-    const cobbleTex = createCobbleTexture(renderer);
-    cobbleTex.repeat.set(2, 34);
+    // Weathered Stone Masonry Sky Bridge Deck
+    const stonePBR = createStoneMasonryPBR(renderer);
+    stonePBR.map.repeat.set(2, 30);
+    stonePBR.bumpMap.repeat.set(2, 30);
+    stonePBR.roughnessMap.repeat.set(2, 30);
     const bridgeDeck = new THREE.Mesh(
-      new THREE.BoxGeometry(BRIDGE_HALF_W * 2, 0.8, STAGE_LEN + 30),
-      new THREE.MeshStandardMaterial({ map: cobbleTex, roughness: 0.78 })
+      new THREE.BoxGeometry(BRIDGE_HALF_W * 2, 0.85, STAGE_LEN + 30),
+      new THREE.MeshStandardMaterial({
+        map: stonePBR.map,
+        bumpMap: stonePBR.bumpMap,
+        bumpScale: 0.08,
+        roughnessMap: stonePBR.roughnessMap,
+        roughness: 0.88,
+      })
     );
-    bridgeDeck.position.set(0, -0.4, -STAGE_LEN / 2);
+    bridgeDeck.position.set(0, -0.42, -STAGE_LEN / 2);
     bridgeDeck.receiveShadow = true;
     scene.add(bridgeDeck);
 
-    // Colorful Terracotta & Grass Side Curbs
-    const curbMat = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.7 });
-    const mossMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.8 });
+    // Carved Limestone Parapets & Moss Trim
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.88 });
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.92 });
     for (const sx of [-(BRIDGE_HALF_W + 0.45), BRIDGE_HALF_W + 0.45]) {
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.1, STAGE_LEN + 30), curbMat);
-      curb.position.set(sx, -0.25, -STAGE_LEN / 2);
-      const moss = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.22, STAGE_LEN + 30), mossMat);
-      moss.position.set(sx, 0.35, -STAGE_LEN / 2);
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.15, STAGE_LEN + 30), curbMat);
+      curb.position.set(sx, -0.24, -STAGE_LEN / 2);
+      const moss = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.2, STAGE_LEN + 30), mossMat);
+      moss.position.set(sx, 0.36, -STAGE_LEN / 2);
       scene.add(curb, moss);
     }
 
-    // Toy Castle Buildings at the Finish Line (Just like Image 2!)
-    const castleColors = [0xef4444, 0xfacc15, 0x3b82f6, 0x22c55e, 0xa855f7];
+    // Medieval Limestone Citadel Keep at Finish Line
+    const citadelWallMat = new THREE.MeshStandardMaterial({
+      color: 0x78716c,
+      roughness: 0.9,
+    });
+    const slateRoofMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.65,
+      metalness: 0.2,
+    });
+    const windowGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 2.2,
+    });
     for (let c = 0; c < 7; c++) {
       const tw = new THREE.Group();
       const tx = -12 + c * 4;
-      const th = 7 + (c % 3) * 3.5;
-      const tower = new THREE.Mesh(
-        new THREE.BoxGeometry(3.4, th, 3.4),
-        new THREE.MeshStandardMaterial({ color: castleColors[c % castleColors.length], roughness: 0.45 })
-      );
+      const th = 7.5 + (c % 3) * 3.8;
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.0, th, 8), citadelWallMat);
       tower.position.y = th / 2;
-      const roof = new THREE.Mesh(
-        new THREE.ConeGeometry(2.5, 3.6, 4),
-        new THREE.MeshStandardMaterial({ color: castleColors[(c + 1) % castleColors.length], roughness: 0.4 })
-      );
-      roof.rotation.y = Math.PI / 4;
-      roof.position.y = th + 1.8;
-      tw.add(tower, roof);
+      tower.castShadow = true;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.3, 3.8, 8), slateRoofMat);
+      roof.position.y = th + 1.9;
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.95, 0.2), windowGlowMat);
+      win.position.set(0, th * 0.65, 1.82);
+      tw.add(tower, roof, win);
       tw.position.set(tx, -0.2, -(STAGE_LEN + 6 + (c % 2) * 3));
       scene.add(tw);
     }
 
-    // Swinging Toy Hammer Pendulums along the bridge
+    // Swinging Brushed-Steel Battle Pendulums along the bridge
+    const steelPBR = createBrushedSteelPBR(renderer);
+    const steelMat = new THREE.MeshStandardMaterial({
+      map: steelPBR.map,
+      bumpMap: steelPBR.bumpMap,
+      bumpScale: 0.03,
+      roughnessMap: steelPBR.roughnessMap,
+      metalness: 0.85,
+      roughness: 0.28,
+    });
     const hammers: HammerPendulum[] = [];
     for (let h = 0; h < 6; h++) {
       const hz = -18 - h * 16;
       const pivot = new THREE.Group();
       pivot.position.set(0, 7.2, hz);
 
-      const hub = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.55, 0.55, 1.6, 12),
-        new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.35 })
-      );
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.6, 16), steelMat);
       hub.rotation.x = Math.PI / 2;
 
-      const arm = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.22, 0.22, 5.2, 8),
-        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 })
-      );
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 5.2, 12), steelMat);
       arm.position.y = -2.6;
 
-      const head = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.82, 0.82, 2.8, 12),
-        new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 })
-      );
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.84, 2.8, 18), steelMat);
       head.rotation.z = Math.PI / 2;
       head.position.y = -5.4;
       head.castShadow = true;
 
-      pivot.add(hub, arm, head);
+      const edgeBand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.87, 0.87, 0.35, 18),
+        new THREE.MeshStandardMaterial({ color: 0xb91c1c, emissive: 0xef4444, emissiveIntensity: 1.1 })
+      );
+      edgeBand.rotation.z = Math.PI / 2;
+      edgeBand.position.y = -5.4;
+
+      pivot.add(hub, arm, head, edgeBand);
       scene.add(pivot);
       hammers.push({ pivot, z: hz, phase: h * 1.15, speed: 2.2 + (h % 3) * 0.45 });
     }
@@ -294,7 +243,7 @@ export function SkyBridgeGame({
     const connected = players.filter((p) => p.connected);
     const runners: BridgeRunner[] = [];
     const addRunner = (id: string, name: string, color: string, isBot: boolean, idx: number) => {
-      const model = buildPartyRunnerModel(color, idx);
+      const model = buildPartyRunnerModel(color);
       scene.add(model.group);
       runners.push({
         id,

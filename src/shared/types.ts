@@ -58,6 +58,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     controllerStyle: 'Steer + Brake/Drift + Dual Weapons',
     accentColor: '#F59E0B',
     is3D: true,
+    coverImage: '/src/assets/images/game_combat_racer_3d_1797430355427.jpg',
   },
   {
     id: 'sky-bridge',
@@ -65,25 +66,27 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     title: 'Sky Bridge 3D',
     subtitle: 'Cloudtop Hammer Gauntlet',
     description:
-      'Sprint with cute 3D party runners across floating cobblestone sky bridges, dodge swinging giant hammers, and reach the toy castle first!',
+      'Sprint with armored 3D sky-runners across weathered stone sky bridges above sunlit clouds, dodge swinging steel pendulums, and reach the citadel first!',
     playersRange: '1–8 Players',
     duration: '3 Stages',
     controllerStyle: 'Swipe Horizontal & Jump',
     accentColor: '#38BDF8',
     is3D: true,
+    coverImage: '/src/assets/images/game_sky_bridge_3d_1797430355086.jpg',
   },
   {
     id: 'monster-factory',
     genre: 'Party',
     title: 'Monster Factory 3D',
-    subtitle: 'Turbo Orb Sorting Chaos',
+    subtitle: 'Reactor Core Sorting Chaos',
     description:
-      'Play as quirky 3D monsters inside a buzzing neon boiler plant! Scoop colored energy spheres and toss them into spinning pipe hoppers before the clock hits zero.',
+      'Pilot heavy mech-drones inside a dark steel plasma reactor plant! Scoop unstable energy cores and launch them into active containment hoppers before zero hour.',
     playersRange: '1–8 Players',
     duration: '45s Rush',
     controllerStyle: 'Analog Stick + Throw Orb',
     accentColor: '#A855F7',
     is3D: true,
+    coverImage: '/src/assets/images/game_monster_factory_3d_1797430357610.jpg',
   },
   {
     id: 'castle-siege',
@@ -96,14 +99,15 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: 'Best of 5',
     controllerStyle: 'Touch Slingshot Aim',
     accentColor: '#10B981',
+    coverImage: '/src/assets/images/game_castle_siege_1797430356206.jpg',
   },
   {
     id: 'kart-blitz',
     genre: 'Racing',
     title: 'Kart Blitz 3D',
-    subtitle: 'Cartoon Canyon Go-Karts',
+    subtitle: 'Canyon Circuit Apex Racing',
     description:
-      'Drift animal go-karts along golden dirt tracks lined with giant purple mushrooms, palm trees, water traps, and explosive item pickups.',
+      'Drift turbo-charged motorsport karts along dusty canyon macadam circuits lined with rock outcrops, banked curbs, water traps, and tactical pickups.',
     playersRange: '1–8 Players',
     duration: '3 Laps',
     controllerStyle: 'Left / Use Item / Right',
@@ -254,6 +258,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     duration: '3-Stock Brawl',
     controllerStyle: 'Move + Jump & Smash',
     accentColor: '#EF4444',
+    coverImage: '/src/assets/images/game_tower_brawl_1797430358134.jpg',
   },
   {
     id: 'goal-rush',
@@ -280,6 +285,7 @@ export const GAME_CATALOG: GameCatalogItem[] = [
     controllerStyle: 'Aim Arrows + Power Gauge Putt',
     accentColor: '#22C55E',
     is3D: true,
+    coverImage: '/src/assets/images/game_pocket_golf_3d_1797430355166.jpg',
   },
   {
     id: 'snake-clash',

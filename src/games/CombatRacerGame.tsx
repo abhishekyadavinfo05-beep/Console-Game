@@ -5,7 +5,11 @@ import {
   ControllerInputPayload,
   Player,
 } from '../shared/types';
-import { createStudioScene } from '../shared/threeEngine';
+import {
+  buildSupercarMesh,
+  createAsphaltPBR,
+  createStudioScene,
+} from '../shared/threeEngine';
 import { sound } from '../utils/sound';
 import { GameStanding } from './AstroBumperGame';
 
@@ -37,8 +41,8 @@ interface CombatCar {
   finished: boolean;
   finishTime: number;
   mesh: THREE.Group;
-  wheels: THREE.Mesh[];
-  gunBarrel: THREE.Mesh;
+  wheels: THREE.Object3D[];
+  gunBarrel: THREE.Object3D;
 }
 
 interface Projectile3D {
@@ -72,185 +76,80 @@ const ROAD_HALF_W = 10.5;
 const BOT_NAMES = ['ROB', 'MATTHEW', 'RODNEY', 'VIPER', 'JACK', 'DIABLO'];
 const BOT_COLORS = ['#E2E8F0', '#EF4444', '#38BDF8', '#10B981', '#F59E0B', '#A855F7'];
 
-function createHighwayCanyonTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#33363C';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Weathered desert asphalt noise & tire streaks
-  for (let i = 0; i < 2200; i++) {
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,245,220,0.04)' : 'rgba(0,0,0,0.14)';
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 4);
-  }
-  ctx.fillStyle = 'rgba(20, 22, 26, 0.25)';
-  ctx.fillRect(92, 0, 28, 512);
-  ctx.fillRect(392, 0, 28, 512);
-
-  // Double yellow highway centerline (matching Burnin Rubber 5)
-  ctx.fillStyle = '#FACC15';
-  ctx.fillRect(247, 0, 6, 512);
-  ctx.fillRect(259, 0, 6, 512);
-
-  // Outer shoulder lines
-  ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
-  ctx.fillRect(22, 0, 6, 512);
-  ctx.fillRect(484, 0, 6, 512);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  return tex;
-}
-
 function buildCombatCarModel(colorHex: string): {
   group: THREE.Group;
-  wheels: THREE.Mesh[];
-  gunBarrel: THREE.Mesh;
+  wheels: THREE.Object3D[];
+  gunBarrel: THREE.Object3D;
 } {
-  const group = new THREE.Group();
-
-  const bodyMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(colorHex),
-    metalness: 0.45,
-    roughness: 0.24,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.1,
+  const { group, wheels, minigunBarrels } = buildSupercarMesh(colorHex, {
+    armed: true,
+    wing: true,
+    scale: 1.04,
   });
-  const darkTrim = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    metalness: 0.65,
-    roughness: 0.45,
-  });
-  const metalMat = new THREE.MeshStandardMaterial({
-    color: 0x64748b,
-    metalness: 0.85,
-    roughness: 0.25,
-  });
-
-  // 1. Lower chassis & racing stripes
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.62, 4.65), bodyMat);
-  chassis.position.y = 0.58;
-  chassis.castShadow = true;
-  group.add(chassis);
-
-  const stripe = new THREE.Mesh(
-    new THREE.BoxGeometry(0.56, 0.64, 4.67),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35 })
-  );
-  stripe.position.y = 0.59;
-  group.add(stripe);
-
-  // 2. Sculpted cabin + windshield
-  const cabin = new THREE.Mesh(
-    new THREE.BoxGeometry(1.75, 0.54, 2.25),
-    new THREE.MeshPhysicalMaterial({
-      color: 0x0f172a,
-      roughness: 0.08,
-      metalness: 0.85,
-      clearcoat: 1,
-    })
-  );
-  cabin.position.set(0, 1.06, 0.15);
-  cabin.castShadow = true;
-  group.add(cabin);
-
-  // 3. Roof turret mount + Gatling minigun (FIRE 1)
-  const turretBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.2, 10), darkTrim);
-  turretBase.position.set(0, 1.4, 0.1);
-  group.add(turretBase);
-
-  const gunBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 1.35, 8), metalMat);
-  gunBarrel.rotation.x = Math.PI / 2;
-  gunBarrel.position.set(0, 1.54, -0.45);
-  group.add(gunBarrel);
-
-  // 4. Side-mounted Rocket Launcher Pod (FIRE 2)
-  const pod = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 1.15), darkTrim);
-  pod.position.set(-1.14, 0.88, -0.1);
-  group.add(pod);
-  const podMuzzle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.12, 0.12, 0.1, 8),
-    new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.6 })
-  );
-  podMuzzle.rotation.x = Math.PI / 2;
-  podMuzzle.position.set(-1.14, 0.88, -0.68);
-  group.add(podMuzzle);
-
-  // 5. Rear spoiler & dual quad exhaust + brake lights
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.09, 0.42), darkTrim);
-  wing.position.set(0, 1.18, 2.12);
-  group.add(wing);
-
-  const tailMat = new THREE.MeshStandardMaterial({
-    color: 0xef4444,
-    emissive: 0xef4444,
-    emissiveIntensity: 1.5,
-  });
-  for (const sx of [-0.75, 0.75]) {
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.08), tailMat);
-    tl.position.set(sx, 0.68, 2.34);
-    group.add(tl);
-
-    const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.25, 8), metalMat);
-    ex.rotation.x = Math.PI / 2;
-    ex.position.set(sx * 0.72, 0.36, 2.35);
-    group.add(ex);
-  }
-
-  // 6. 4 Wide Performance Wheels
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.85, roughness: 0.2 });
-  const wheels: THREE.Mesh[] = [];
-  for (const [wx, wz] of [
-    [-1.06, -1.42],
-    [1.06, -1.42],
-    [-1.06, 1.42],
-    [1.06, 1.42],
-  ] as [number, number][]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.39, 0.34, 14), tireMat);
-    w.rotation.z = Math.PI / 2;
-    w.position.set(wx, 0.39, wz);
-    w.castShadow = true;
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.36, 10), rimMat);
-    w.add(rim);
-    group.add(w);
-    wheels.push(w);
-  }
-
-  return { group, wheels, gunBarrel };
+  return {
+    group,
+    wheels,
+    gunBarrel: minigunBarrels ?? group,
+  };
 }
 
 function buildTrafficVan(): THREE.Group {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(2.3, 1.85, 4.9),
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55 })
-  );
-  body.position.y = 1.25;
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    color: 0xdbe2ea,
+    metalness: 0.25,
+    roughness: 0.38,
+    clearcoat: 0.65,
+  });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.26, 1.48, 4.75), bodyMat);
+  body.position.set(0, 1.08, 0.15);
   body.castShadow = true;
-  const stripe = new THREE.Mesh(
-    new THREE.BoxGeometry(2.34, 0.32, 4.92),
-    new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.5 })
+
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.96, 1.35), bodyMat);
+  cab.position.set(0, 0.84, -2.05);
+  cab.rotation.x = 0.14;
+  cab.castShadow = true;
+
+  const windshield = new THREE.Mesh(
+    new THREE.BoxGeometry(1.94, 0.64, 0.16),
+    new THREE.MeshPhysicalMaterial({ color: 0x0b1220, metalness: 0.2, roughness: 0.08, clearcoat: 1 })
   );
-  stripe.position.y = 1.05;
-  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+  windshield.position.set(0, 1.24, -2.18);
+  windshield.rotation.x = -0.22;
+
+  const stripe = new THREE.Mesh(
+    new THREE.BoxGeometry(2.3, 0.26, 4.77),
+    new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.45, metalness: 0.2 })
+  );
+  stripe.position.set(0, 0.95, 0.15);
+
+  const tailMat = new THREE.MeshStandardMaterial({
+    color: 0xff2222,
+    emissive: 0xef4444,
+    emissiveIntensity: 2.2,
+  });
+  for (const sx of [-0.85, 0.85]) {
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.08), tailMat);
+    tl.position.set(sx, 0.78, 2.54);
+    g.add(tl);
+  }
+
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x11151c, roughness: 0.88 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 });
   for (const [wx, wz] of [
-    [-1.12, -1.5],
-    [1.12, -1.5],
-    [-1.12, 1.5],
-    [1.12, 1.5],
+    [-1.12, -1.55],
+    [1.12, -1.55],
+    [-1.12, 1.55],
+    [1.12, 1.55],
   ] as [number, number][]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.32, 12), wheelMat);
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.32, 16), wheelMat);
     w.rotation.z = Math.PI / 2;
     w.position.set(wx, 0.42, wz);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.34, 12), rimMat);
+    w.add(rim);
     g.add(w);
   }
-  g.add(body, stripe);
+  g.add(body, cab, windshield, stripe);
   return g;
 }
 
@@ -282,16 +181,24 @@ export function CombatRacerGame({
     let studio: ReturnType<typeof createStudioScene>;
     try {
       studio = createStudioScene(mount, {
-        skyColor: 0xd6ceb9,
-        fogColor: 0xd6ceb9,
-        fogNear: 75,
-        fogFar: 290,
-        fov: 64,
-        keyColor: 0xfff0d0,
-        keyIntensity: 2.35,
-        hemiSky: 0xfef3c7,
-        hemiGround: 0x92400e,
-        hemiIntensity: 0.95,
+        skyColor: 0x3b6998,
+        fogColor: 0xd9b38c,
+        fogNear: 80,
+        fogFar: 310,
+        fov: 62,
+        keyColor: 0xffe4b5,
+        keyIntensity: 2.55,
+        hemiSky: 0xfde68a,
+        hemiGround: 0x78350f,
+        hemiIntensity: 0.88,
+        bloomStrength: 0.32,
+        bloomThreshold: 0.85,
+        skyDome: {
+          zenithColor: 0x2a4d6e,
+          horizonColor: 0xe5b887,
+          sunColor: 0xffe09e,
+          sunDir: [0.35, 0.24, -0.9],
+        },
       });
     } catch {
       setHud((prev) => ({ ...prev, webglError: true }));
@@ -303,18 +210,27 @@ export function CombatRacerGame({
     // Desert Canyon Terrain extending beyond road shoulders
     const desert = new THREE.Mesh(
       new THREE.PlaneGeometry(420, 4200),
-      new THREE.MeshStandardMaterial({ color: 0xc29b6f, roughness: 0.96 })
+      new THREE.MeshStandardMaterial({ color: 0x9f764e, roughness: 0.95 })
     );
     desert.rotation.x = -Math.PI / 2;
     desert.position.set(0, -0.08, -1800);
     desert.receiveShadow = true;
     scene.add(desert);
 
-    const roadTex = createHighwayCanyonTexture(renderer);
-    roadTex.repeat.set(1, 240);
+    const roadPBR = createAsphaltPBR(renderer, { centerDoubleYellow: true });
+    roadPBR.map.repeat.set(1, 240);
+    roadPBR.bumpMap.repeat.set(1, 240);
+    roadPBR.roughnessMap.repeat.set(1, 240);
     const road = new THREE.Mesh(
       new THREE.PlaneGeometry(ROAD_HALF_W * 2, 4200),
-      new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.72 })
+      new THREE.MeshStandardMaterial({
+        map: roadPBR.map,
+        bumpMap: roadPBR.bumpMap,
+        bumpScale: 0.04,
+        roughnessMap: roadPBR.roughnessMap,
+        roughness: 0.82,
+        metalness: 0.08,
+      })
     );
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, 0.02, -1800);
@@ -433,17 +349,31 @@ export function CombatRacerGame({
 
     const projectiles: Projectile3D[] = [];
     const explosions: Explosion3D[] = [];
-    const bulletGeo = new THREE.BoxGeometry(0.18, 0.18, 1.9);
-    const bulletMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    const rocketGeo = new THREE.CylinderGeometry(0.16, 0.22, 1.1, 8);
+    const bulletGeo = new THREE.BoxGeometry(0.14, 0.14, 2.2);
+    const bulletMat = new THREE.MeshStandardMaterial({
+      color: 0xfffbeb,
+      emissive: 0xfacc15,
+      emissiveIntensity: 3.4,
+    });
+    const rocketGeo = new THREE.CylinderGeometry(0.14, 0.2, 1.15, 10);
     rocketGeo.rotateX(Math.PI / 2);
-    const rocketMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xf97316, emissiveIntensity: 1.6 });
-    const expGeo = new THREE.SphereGeometry(1, 12, 10);
+    const rocketMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      emissive: 0xf97316,
+      emissiveIntensity: 2.8,
+    });
+    const expGeo = new THREE.SphereGeometry(1, 14, 12);
 
     const spawnExplosion = (x: number, y: number, z: number) => {
-      const mat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.92 });
+      const mat = new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.95 });
       const m = new THREE.Mesh(expGeo, mat);
       m.position.set(x, y, z);
+      const core = new THREE.Mesh(
+        expGeo,
+        new THREE.MeshBasicMaterial({ color: 0xfef9c3, transparent: true, opacity: 0.95 })
+      );
+      core.scale.setScalar(0.52);
+      m.add(core);
       scene.add(m);
       explosions.push({ mesh: m, age: 0 });
       sound.impact();

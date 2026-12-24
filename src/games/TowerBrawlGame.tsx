@@ -448,47 +448,67 @@ export function TowerBrawlGame({
       }
 
       const skyGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-      skyGrad.addColorStop(0, '#0E172A');
-      skyGrad.addColorStop(0.55, '#1E293B');
-      skyGrad.addColorStop(1, '#311D3F');
+      skyGrad.addColorStop(0, '#070B14');
+      skyGrad.addColorStop(0.55, '#111827');
+      skyGrad.addColorStop(1, '#2B142C');
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-      // Distant floating monoliths & clouds
+      // Atmospheric Horizon Sun-Glow + Distant Sky-Temple Buttresses
+      const horizonGlow = ctx.createRadialGradient(CANVAS_W * 0.5, CANVAS_H * 0.9, 20, CANVAS_W * 0.5, CANVAS_H * 0.9, 540);
+      horizonGlow.addColorStop(0, 'rgba(249, 115, 22, 0.25)');
+      horizonGlow.addColorStop(0.6, 'rgba(139, 92, 246, 0.12)');
+      horizonGlow.addColorStop(1, 'rgba(7, 11, 20, 0)');
+      ctx.fillStyle = horizonGlow;
+      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+      ctx.fillRect(85, 160, 75, 460);
+      ctx.fillRect(1020, 180, 90, 440);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+      ctx.fillRect(118, 180, 8, 420);
+      ctx.fillRect(1062, 200, 8, 400);
+
+      // Drifting High-Altitude Mist Layers
       ctx.fillStyle = 'rgba(255,255,255,0.04)';
-      ctx.fillRect(90, 160, 75, 420);
-      ctx.fillRect(1020, 190, 90, 390);
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
       for (let c = 0; c < 4; c++) {
         const cx = ((c * 340 + elapsedSec * 14) % (CANVAS_W + 240)) - 120;
         const cy = 110 + (c % 2) * 80;
         ctx.beginPath();
-        ctx.roundRect(cx, cy, 180, 26, 13);
+        ctx.ellipse(cx + 90, cy + 12, 115, 14, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Platforms
+      // Metallic & Stone Platforms with Rim Bevels
       for (const plat of PLATFORMS) {
         if (plat.isMain) {
           const stone = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h + 40);
           stone.addColorStop(0, '#475569');
-          stone.addColorStop(1, '#1E293B');
+          stone.addColorStop(0.35, '#1E293B');
+          stone.addColorStop(1, '#0B111E');
           ctx.fillStyle = stone;
           ctx.beginPath();
-          ctx.roundRect(plat.x, plat.y, plat.w, plat.h + 18, 10);
+          ctx.roundRect(plat.x, plat.y, plat.w, plat.h + 22, 10);
           ctx.fill();
 
-          ctx.fillStyle = '#10B981';
+          // Rim Trim & Under-Glow
+          ctx.fillStyle = '#059669';
           ctx.beginPath();
-          ctx.roundRect(plat.x, plat.y, plat.w, 8, [8, 8, 0, 0]);
+          ctx.roundRect(plat.x, plat.y, plat.w, 6, [8, 8, 0, 0]);
           ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(plat.x + 1, plat.y + 1, plat.w - 2, plat.h + 20);
         } else {
-          ctx.fillStyle = '#334155';
+          const ledgeGrad = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h);
+          ledgeGrad.addColorStop(0, '#334155');
+          ledgeGrad.addColorStop(1, '#0F172A');
+          ctx.fillStyle = ledgeGrad;
           ctx.beginPath();
-          ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 8);
+          ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
           ctx.fill();
           ctx.fillStyle = '#38BDF8';
-          ctx.fillRect(plat.x + 4, plat.y, plat.w - 8, 4);
+          ctx.fillRect(plat.x + 4, plat.y, plat.w - 8, 3);
         }
       }
 
@@ -502,7 +522,7 @@ export function TowerBrawlGame({
       }
       ctx.globalAlpha = 1;
 
-      // Fighters
+      // Armored Metallic Fighters
       for (const f of fighters) {
         if (f.stocks <= 0 || f.respawnTimer > 0) continue;
         if (f.invulnTimer > 0 && Math.floor(now / 80) % 2 === 0) continue;
@@ -510,41 +530,55 @@ export function TowerBrawlGame({
         ctx.save();
         ctx.translate(f.x, f.y);
 
-        // Melee smash arc
+        // Energy Smash Slash Arc
         if (f.attackTimer > 0) {
-          ctx.strokeStyle = '#FDE047';
-          ctx.lineWidth = 7;
+          ctx.strokeStyle = '#FBBF24';
+          ctx.lineWidth = 8;
           ctx.beginPath();
-          const startA = f.facing === 1 ? -0.9 : Math.PI - 0.9;
-          const endA = f.facing === 1 ? 0.9 : Math.PI + 0.9;
-          ctx.arc(f.facing * 12, 0, 46, startA, endA);
+          const startA = f.facing === 1 ? -0.95 : Math.PI - 0.95;
+          const endA = f.facing === 1 ? 0.95 : Math.PI + 0.95;
+          ctx.arc(f.facing * 14, 0, 48, startA, endA);
+          ctx.stroke();
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(f.facing * 14, 0, 48, startA, endA);
           ctx.stroke();
         }
 
-        // Body
-        ctx.fillStyle = f.color;
+        // Brushed-Metal Exosuit Sphere with Specular Gradient
+        const armorGrad = ctx.createRadialGradient(-7, -8, 2, 0, 0, f.radius);
+        armorGrad.addColorStop(0, '#F8FAFC');
+        armorGrad.addColorStop(0.28, f.color);
+        armorGrad.addColorStop(1, '#0F172A');
+        ctx.fillStyle = armorGrad;
         ctx.beginPath();
         ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 2;
         ctx.stroke();
 
-        // Visor / eyes showing facing
-        ctx.fillStyle = '#0F172A';
+        // Tactical Helmet Visor Slit
+        ctx.fillStyle = '#020617';
         ctx.beginPath();
-        ctx.roundRect(f.facing * 4 - 9, -8, 18, 9, 4);
+        ctx.roundRect(f.facing * 5 - 10, -8, 20, 9, 3);
         ctx.fill();
-        ctx.fillStyle = '#FFFFFF';
+        ctx.fillStyle = '#38BDF8';
         ctx.beginPath();
-        ctx.arc(f.facing * 7, -3.5, 2.5, 0, Math.PI * 2);
+        ctx.roundRect(f.facing * 6 - 7, -5.5, 14, 3.5, 1.5);
         ctx.fill();
 
         // Nameplate above head
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = '700 13px Outfit, sans-serif';
+        ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(f.name, 0, -f.radius - 10);
+        const pillW = ctx.measureText(f.name).width + 12;
+        ctx.fillStyle = 'rgba(11, 15, 23, 0.85)';
+        ctx.beginPath();
+        ctx.roundRect(-pillW / 2, -f.radius - 26, pillW, 17, 5);
+        ctx.fill();
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillText(f.name, 0, -f.radius - 14);
         ctx.restore();
       }
 

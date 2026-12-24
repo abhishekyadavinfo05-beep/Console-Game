@@ -5,7 +5,13 @@ import {
   ControllerInputPayload,
   Player,
 } from '../shared/types';
-import { createCheckerTexture, createStudioScene } from '../shared/threeEngine';
+import {
+  buildF1KartMesh,
+  createCanyonDirtPBR,
+  createCheckerTexture,
+  createStudioScene,
+  createTurfPBR,
+} from '../shared/threeEngine';
 import { sound } from '../utils/sound';
 import { GameStanding } from './AstroBumperGame';
 
@@ -34,7 +40,7 @@ interface KartState {
   finished: boolean;
   finishTime: number;
   mesh: THREE.Group;
-  wheels: THREE.Mesh[];
+  wheels: THREE.Object3D[];
 }
 
 interface ItemBox3D {
@@ -49,88 +55,7 @@ const TRACK_HALF_W = 5.4;
 const BOT_NAMES = ['FoxKart', 'Raccoon', 'BearGP', 'Panda'];
 const BOT_COLORS = ['#FF5A36', '#10B981', '#F59E0B', '#A855F7'];
 
-function buildKartModel(colorHex: string): { group: THREE.Group; wheels: THREE.Mesh[] } {
-  const group = new THREE.Group();
-  const kartMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(colorHex),
-    metalness: 0.3,
-    roughness: 0.28,
-    clearcoat: 0.9,
-  });
-
-  // 1. Kart bumper tub
-  const tub = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.36, 2.3), kartMat);
-  tub.position.y = 0.34;
-  tub.castShadow = true;
-  group.add(tub);
-
-  // 2. Nose cone
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.28, 0.7), kartMat);
-  nose.position.set(0, 0.3, -1.35);
-  nose.castShadow = true;
-  group.add(nose);
-
-  // 3. Rear engine & twin chrome exhausts
-  const eng = new THREE.Mesh(
-    new THREE.BoxGeometry(0.95, 0.42, 0.55),
-    new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.25 })
-  );
-  eng.position.set(0, 0.52, 0.95);
-  group.add(eng);
-
-  // 4. Driver torso & Racing helmet with goggles
-  const torso = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.28, 0.32, 0.55, 10),
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 })
-  );
-  torso.position.set(0, 0.72, 0.05);
-  torso.castShadow = true;
-  group.add(torso);
-
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), kartMat);
-  helmet.position.set(0, 1.15, 0.05);
-  helmet.castShadow = true;
-  group.add(helmet);
-
-  // Cute Animal Ears on Driver Helmet
-  const earL = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 8), kartMat);
-  earL.position.set(-0.2, 1.48, 0.05);
-  earL.rotation.z = 0.28;
-  const earR = earL.clone();
-  earR.position.x = 0.2;
-  earR.rotation.z = -0.28;
-  group.add(earL, earR);
-
-  const visor = new THREE.Mesh(
-    new THREE.BoxGeometry(0.46, 0.14, 0.16),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.8 })
-  );
-  visor.position.set(0, 1.15, -0.22);
-  group.add(visor);
-
-  // 5. 4 Chunky Racing Wheels
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.88 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.25 });
-  const wheels: THREE.Mesh[] = [];
-  const offsets: [number, number][] = [
-    [-0.9, -0.82],
-    [0.9, -0.82],
-    [-0.95, 0.82],
-    [0.95, 0.82],
-  ];
-  for (const [wx, wz] of offsets) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.28, 14), tireMat);
-    w.rotation.z = Math.PI / 2;
-    w.position.set(wx, 0.32, wz);
-    w.castShadow = true;
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.3, 10), rimMat);
-    w.add(rim);
-    group.add(w);
-    wheels.push(w);
-  }
-
-  return { group, wheels };
-}
+const buildKartModel = buildF1KartMesh;
 
 export function KartBlitzGame({
   players,
@@ -157,16 +82,24 @@ export function KartBlitzGame({
     let studio: ReturnType<typeof createStudioScene>;
     try {
       studio = createStudioScene(mount, {
-        skyColor: 0x38bdf8,
-        fogColor: 0xbae6fd,
-        fogNear: 90,
-        fogFar: 290,
-        fov: 62,
-        keyColor: 0xfff7ed,
-        keyIntensity: 2.3,
-        hemiSky: 0x7dd3fc,
-        hemiGround: 0x15803d,
-        hemiIntensity: 1.0,
+        skyColor: 0x1d6fa5,
+        fogColor: 0xd9c2a3,
+        fogNear: 95,
+        fogFar: 300,
+        fov: 60,
+        keyColor: 0xfff1d6,
+        keyIntensity: 2.5,
+        hemiSky: 0x93c5fd,
+        hemiGround: 0x5c4033,
+        hemiIntensity: 0.82,
+        bloomStrength: 0.26,
+        bloomThreshold: 0.88,
+        skyDome: {
+          zenithColor: 0x1e4e79,
+          horizonColor: 0xe6ccb2,
+          sunColor: 0xffe4b5,
+          sunDir: [0.45, 0.32, -0.84],
+        },
       });
     } catch {
       setHud((prev) => ({ ...prev, webglError: true }));
@@ -175,18 +108,28 @@ export function KartBlitzGame({
 
     const { scene, camera, renderer, startLoop, dispose } = studio;
 
-    // Warm Canyon Floor & Vibrant Lime-Green Embankment Turf (GoKartGo! Air! Image 6)
+    // Warm Canyon Floor & Textured Turf Embankment
     const canyonFloor = new THREE.Mesh(
       new THREE.CircleGeometry(320, 48),
-      new THREE.MeshStandardMaterial({ color: 0xa16b40, roughness: 0.92 })
+      new THREE.MeshStandardMaterial({ color: 0x7c5338, roughness: 0.94 })
     );
     canyonFloor.rotation.x = -Math.PI / 2;
     canyonFloor.position.y = -0.35;
     scene.add(canyonFloor);
 
+    const turfPBR = createTurfPBR(renderer);
+    turfPBR.map.repeat.set(14, 14);
+    turfPBR.bumpMap.repeat.set(14, 14);
+    turfPBR.roughnessMap.repeat.set(14, 14);
     const island = new THREE.Mesh(
       new THREE.CircleGeometry(108, 48),
-      new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.82 })
+      new THREE.MeshStandardMaterial({
+        map: turfPBR.map,
+        bumpMap: turfPBR.bumpMap,
+        bumpScale: 0.04,
+        roughnessMap: turfPBR.roughnessMap,
+        roughness: 0.88,
+      })
     );
     island.rotation.x = -Math.PI / 2;
     island.position.y = -0.05;
@@ -249,16 +192,24 @@ export function KartBlitzGame({
     curbGeo.setIndex(curbIdx);
     curbGeo.computeVertexNormals();
 
+    const dirtPBR = createCanyonDirtPBR(renderer);
     const roadMesh = new THREE.Mesh(
       roadGeo,
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.72, side: THREE.DoubleSide })
+      new THREE.MeshStandardMaterial({
+        map: dirtPBR.map,
+        bumpMap: dirtPBR.bumpMap,
+        bumpScale: 0.055,
+        roughnessMap: dirtPBR.roughnessMap,
+        roughness: 0.86,
+        side: THREE.DoubleSide,
+      })
     );
     roadMesh.receiveShadow = true;
     scene.add(roadMesh);
 
     const curbMesh = new THREE.Mesh(
       curbGeo,
-      new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.78, side: THREE.DoubleSide })
+      new THREE.MeshStandardMaterial({ color: 0x3f4739, roughness: 0.88, side: THREE.DoubleSide })
     );
     scene.add(curbMesh);
 
@@ -283,39 +234,50 @@ export function KartBlitzGame({
     scene.add(gate);
     void startRight;
 
-    // Instanced Palm Trees & Giant Purple Mushrooms (matching Image 6)
+    // Instanced Canyon Pine Trees & Desert Sandstone Boulders
     const treeCount = 42;
-    const trunkGeo = new THREE.CylinderGeometry(0.32, 0.55, 5.5, 7);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.85 });
-    const leafGeo = new THREE.SphereGeometry(2.6, 12, 8);
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.7 });
+    const trunkGeo = new THREE.CylinderGeometry(0.28, 0.48, 5.2, 8);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3621, roughness: 0.9 });
+    const leafGeo = new THREE.ConeGeometry(2.2, 5.8, 8);
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x1f4d2e, roughness: 0.82, flatShading: true });
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
     const leaves = new THREE.InstancedMesh(leafGeo, leafMat, treeCount);
-    const lColor = new THREE.Color();
+    const rockGeo = new THREE.DodecahedronGeometry(1.9, 0);
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x7c5136, roughness: 0.92, flatShading: true });
+    const boulders = new THREE.InstancedMesh(rockGeo, rockMat, 20);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < treeCount; i++) {
       const ang = (i / treeCount) * Math.PI * 2;
       const rad = i % 2 === 0 ? 86 + (i % 5) * 3 : 24 + (i % 3) * 4;
       const tx = Math.cos(ang) * rad;
       const tz = Math.sin(ang) * rad;
-      const isMushroom = i % 3 === 0;
-      dummy.position.set(tx, isMushroom ? 3.5 : 2.75, tz);
-      dummy.scale.set(1, isMushroom ? 1.3 : 1, 1);
+      const sc = 0.85 + (i % 4) * 0.16;
+      dummy.position.set(tx, 2.5 * sc, tz);
+      dummy.scale.set(sc, sc, sc);
+      dummy.rotation.set(0, i * 0.6, 0);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(tx, isMushroom ? 7.2 : 6.0, tz);
-      dummy.scale.set(isMushroom ? 1.5 : 1.1, isMushroom ? 0.65 : 0.9, isMushroom ? 1.5 : 1.1);
+      dummy.position.set(tx, 6.2 * sc, tz);
+      dummy.scale.set(sc * 1.1, sc * 1.15, sc * 1.1);
       dummy.updateMatrix();
       leaves.setMatrixAt(i, dummy.matrix);
-      lColor.setHex(isMushroom ? 0xc026d3 : 0x16a34a);
-      leaves.setColorAt(i, lColor);
+    }
+    for (let r = 0; r < 20; r++) {
+      const ang = (r / 20) * Math.PI * 2 + 0.12;
+      const rad = 96 + (r % 3) * 5;
+      dummy.position.set(Math.cos(ang) * rad, 1.2, Math.sin(ang) * rad);
+      dummy.scale.set(1.6 + (r % 3) * 0.6, 1.2 + (r % 4) * 0.45, 1.5);
+      dummy.rotation.set(r * 0.3, r * 0.8, 0);
+      dummy.updateMatrix();
+      boulders.setMatrixAt(r, dummy.matrix);
     }
     trunks.instanceMatrix.needsUpdate = true;
     leaves.instanceMatrix.needsUpdate = true;
-    if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
+    boulders.instanceMatrix.needsUpdate = true;
     trunks.frustumCulled = false;
     leaves.frustumCulled = false;
-    scene.add(trunks, leaves);
+    boulders.frustumCulled = false;
+    scene.add(trunks, leaves, boulders);
 
     // Mystery Item Boxes on track
     const itemBoxes: ItemBox3D[] = [];
