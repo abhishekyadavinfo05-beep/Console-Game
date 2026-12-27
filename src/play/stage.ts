@@ -151,11 +151,15 @@ export function surface(
 export class Stage {
   scene = new T.Scene();
   view?: T.PerspectiveCamera;
+  renderViews?: (dt: number) => void;
+  cleanup: Array<() => void> = [];
+  silence?: () => void;
+  textures = new Map<string, T.Texture>();
   camera = new T.OrthographicCamera(-16, 16, 9, -9, 0.1, 190);
   renderer: T.WebGLRenderer;
   key = new T.DirectionalLight(0xffe4bc, 2.1);
   fill = new T.HemisphereLight(0xe5f2ff, 0xbb9bb1, 1.1);
-  env: T.WebGLRenderTarget;
+  env?: T.WebGLRenderTarget;
   models = new Map<string, GLTF>();
   actors: T.AnimationMixer[] = [];
   tags = new Map<string, { label: HTMLSpanElement; pos: T.Vector3 }>();
@@ -220,13 +224,16 @@ export class Stage {
     this.key.shadow.bias = -0.00032;
     this.key.position.set(-12, 24, 12);
     this.scene.add(this.key, this.key.target, this.fill);
-    const pmrem = new T.PMREMGenerator(r),
-      room = new RoomEnvironment();
-    this.env = pmrem.fromScene(room, 0.05, 0.1, 100, { size: this.low ? 16 : 64 });
-    room.dispose();
-    pmrem.dispose();
-    this.scene.environment = this.env.texture;
-    this.scene.environmentIntensity = 0.37;
+    // Road games load their own HDR maps, so skip the fallback cubemap.
+    if (this.game.id !== 'apex' && this.game.id !== 'summit') {
+      const pmrem = new T.PMREMGenerator(r),
+        room = new RoomEnvironment();
+      this.env = pmrem.fromScene(room, 0.05, 0.1, 100, { size: this.low ? 16 : 64 });
+      room.dispose();
+      pmrem.dispose();
+      this.scene.environment = this.env.texture;
+      this.scene.environmentIntensity = 0.37;
+    }
     this.fx = new T.InstancedMesh(new T.OctahedronGeometry(1), light(0xffffff), 120);
     this.fx.frustumCulled = false;
     this.fx.count = 0;
@@ -409,6 +416,10 @@ export class Stage {
       this.fx.instanceColor!.needsUpdate = true;
     }
     const cam = this.view ?? this.camera;
+    if (this.renderViews) {
+      this.renderViews(dt);
+      return;
+    }
     this.renderer.render(this.scene, cam);
     const v = new T.Vector3();
     const taken: { x: number; y: number; half: number }[] = [];
@@ -484,10 +495,11 @@ export class Stage {
     if (this.disposed) return;
     this.disposed = true;
     this.observer.disconnect();
+    this.cleanup.forEach((f) => f());
     this.actors.forEach((m) => m.stopAllAction());
     this.release(this.scene);
     this.key.shadow.dispose();
-    this.env.dispose();
+    this.env?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();

@@ -108,7 +108,7 @@ try {
   if (capture) await a.screenshot({ path: capture + '/lobby.png' });
   console.log('PASS QR decode, advertised URL, manual pairing, search');
   const ids = await a.locator('[data-select]').evaluateAll((nodes) => nodes.map((n) => n.dataset.select));
-  assert.equal(ids.length, 8);
+  assert.equal(ids.length, 10);
   for (const id of ids) {
     console.log('Playing', id);
     const select = a.locator('[data-select="' + id + '"]');
@@ -153,6 +153,12 @@ try {
     } else await touch('touchStart', key);
     await wait(() => events.some((e) => e.keys[0] && (!moving || e.x < -0.75)), id + ' pressed');
     const idA = events.find((e) => e.keys[0]).id;
+    if (id === 'apex' || id === 'summit') {
+      const clocks = pc.locator('.tach strong');
+      assert.equal(await clocks.count(), 2);
+      await pc.waitForFunction(() => Number(document.querySelector('.tach strong')?.textContent) > 1);
+      assert.equal(await clocks.nth(1).textContent(), '0', 'The second driver stays stopped');
+    }
     await touch('touchCancel');
     await wait(() => events.at(-1).x === 0 && events.at(-1).keys.every((k) => !k), id + ' neutral');
     await b.locator('[data-key="0"]').tap();

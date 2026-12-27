@@ -5,6 +5,7 @@ import * as T from 'three';
 import { Stage, group } from '../src/play/stage.ts';
 import { neutral, palette } from '../src/shared/catalog.ts';
 import { coast } from '../src/play/coast.ts';
+import { Race, clock } from '../src/play/motor/physics.ts';
 import { iron, vault } from '../src/play/adventure.ts';
 import { rally } from '../src/play/rally.ts';
 import { tide, relay } from '../src/play/tactics.ts';
@@ -233,4 +234,74 @@ function setup(build, size = 1) {
   Math.random = saved;
   assert.equal(s.result.scores[0].points, 7);
   console.log('PASS Hocus Focus full shuffle, early tap ignored, seven reveals');
+}
+
+function simulation(id, count) {
+  const drivers = Array.from({ length: count }, (_, slot) => ({
+    name: 'Driver ' + slot,
+    input: neutral(),
+    score: 0,
+    cpu: slot > 0,
+  }));
+  const tally = {};
+  const race = new Race(id, drivers, (driver, key) => {
+    if (driver.slot === 0) tally[key] = (tally[key] || 0) + 1;
+  });
+  race.step(0, 0);
+  const driver = race.field[0];
+  const input = driver.player.input;
+  assert.equal(driver.speed, 0);
+  assert.ok(Number.isFinite(driver.pitch));
+  return { race, driver, input, tally };
+}
+function runCourse(id, steering) {
+  const { race, driver: d, input, tally } = simulation(id, id === 'apex' ? 5 : 1);
+  const r = race.road;
+  input.keys[0] = true;
+  for (let step = 0; step < 9600 && !race.over; step++) {
+    if (steering) {
+      const line = r.gates[d.gate]?.x ?? T.MathUtils.clamp(r.bend(d.s + 16) * 90, -3, 3);
+      input.x = T.MathUtils.clamp(
+        (line - d.x) * 0.58 - d.side * 0.094 + r.bend(d.s) * d.speed ** 2 * 0.027,
+        -1,
+        1,
+      );
+      input.keys[1] = d.speed > Math.max(1.15 * d.advice, 20);
+    }
+    race.step(1 / 60, (step + 1) / 60);
+  }
+  assert.ok(race.over);
+  return { d, tally };
+}
+assert.equal(clock(59.998), '1:00.00');
+for (const id of ['apex', 'summit']) {
+  const { race, driver, input } = simulation(id, 1);
+  const start = driver.s;
+  for (let i = 1; i <= 60; i++) race.step(1 / 60, i / 60);
+  assert.equal(driver.s, start);
+  input.keys[0] = true;
+  for (let i = 61; i <= 210; i++) race.step(1 / 60, i / 60);
+  const peak = driver.speed;
+  assert.ok(peak > 12);
+  input.keys[1] = true;
+  for (let i = 211; i <= 247; i++) race.step(1 / 60, i / 60);
+  assert.ok(driver.speed < peak - 4);
+  const clean = runCourse(id, true),
+    straight = runCourse(id, false);
+  assert.equal(clean.tally.finish, 1);
+  assert.ok(clean.d.finish > 0);
+  assert.ok(clean.d.player.score > straight.d.player.score);
+  if (id === 'apex') {
+    assert.equal(clean.tally.lap, 1);
+    assert.equal(clean.d.lap, 2);
+    assert.equal(clean.d.place, 1);
+    assert.ok(straight.tally.contact > 0);
+    assert.ok(straight.d.place > 1);
+  } else {
+    assert.equal(clean.tally.gate, 12);
+    assert.equal(clean.d.penalty, 0);
+    assert.ok(straight.tally.miss > 0);
+    assert.equal(straight.d.penalty, 2 * straight.tally.miss + straight.tally.contact);
+  }
+  console.log('PASS', id, 'acceleration, braking, contact and finish', clock(clean.d.finish), clean.tally);
 }

@@ -55,7 +55,7 @@ function allocate(token: string) {
     round: 0,
     guests: [],
     roster: [],
-    game: 'coast',
+    game: 'apex',
     online: true,
     keyboard: false,
     bots: true,

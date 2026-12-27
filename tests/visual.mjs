@@ -122,10 +122,11 @@ try {
   const cards = p.locator('[data-game]');
   await cards.first().waitFor();
   const ids = await cards.evaluateAll((c) => c.map((e) => e.dataset.game));
-  assert.equal(ids.length, 8);
+  assert.equal(ids.length, 10);
   if (process.env.PARTY) {
+    const seats = process.env.PARTY === 'pair' ? 2 : 8;
     const code = await p.locator('.digits').innerText();
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < seats; i++) {
       const ws = new WebSocket(p.url().replace(/^http/, 'ws').split('?')[0] + 'ws');
       guests.push(ws);
       await once(ws, 'open');
@@ -139,7 +140,10 @@ try {
       );
       await once(ws, 'message');
     }
-    await p.locator('.seat').nth(7).waitFor();
+    await p
+      .locator('.seat')
+      .nth(seats - 1)
+      .waitFor();
   }
   for (const id of process.argv.length > 2 ? process.argv.slice(2) : ids) {
     console.log('Starting', id);
@@ -149,13 +153,35 @@ try {
     await p.locator('.countdown').waitFor({ timeout: 25000 });
     await p.waitForTimeout(220);
     const count = await p.evaluate(() => window.framesDrawn);
+    const driving = id === 'apex' || id === 'summit';
+    if (driving && !guests.length) await p.keyboard.down('ArrowUp');
+    if (driving && guests.length) {
+      for (const ws of guests) ws.send(JSON.stringify({ type: 'pad', keys: [true, false], x: 0 }));
+      await p.waitForTimeout(150);
+    }
     const [next, metrics] = await p.evaluate(() => window.step(135));
     await p.waitForTimeout(250);
-    assert.equal(next, count + 1);
+    assert.equal(next, count + (driving && guests.length ? guests.length : 1));
     assert.ok(metrics.triangles > 1000 && metrics.draws > 5);
     assert.equal(await p.locator('.countdown').count(), 0);
+    if (driving) {
+      const speeds = await p.locator('.tach strong').allTextContents();
+      assert.equal(speeds.length, guests.length || 1);
+      assert.ok(
+        speeds.every((km) => Number(km) > 5),
+        speeds.join(','),
+      );
+      if (guests.length) {
+        guests[0].send(JSON.stringify({ type: 'pad', keys: [false, true], x: -0.5 }));
+        await p.waitForTimeout(150);
+      }
+    }
     const first = await inspectFrame(id);
     await p.evaluate(() => window.step(77, true, true));
+    if (driving && guests.length) {
+      const speeds = (await p.locator('.tach strong').allTextContents()).map(Number);
+      assert.ok(speeds[0] < speeds[1], 'Braking and accelerating affect separate players');
+    }
     const action = await inspectFrame(id, '-action');
     console.log(
       'Lighting',
@@ -177,6 +203,7 @@ try {
       await p.locator('[aria-label=Pause]').click();
       await p.locator('.pause .secondary').last().click();
     }
+    await p.keyboard.up('ArrowUp');
     await cards.first().waitFor();
     assert.deepEqual(errors, []);
     console.log('PASS', id, metrics);

@@ -15,7 +15,7 @@ try {
   await page.goto(root + '/?mode=screen');
   const cards = page.locator('[data-game]');
   await cards.first().waitFor();
-  assert.equal(await cards.count(), 8);
+  assert.equal(await cards.count(), 10);
   for (const width of [1366, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 768 });
     assert.equal(
@@ -26,9 +26,11 @@ try {
   }
   await page.setViewportSize({ width: 1366, height: 768 });
   await button('Next game').click();
-  await page.locator('[data-feature=iron]').waitFor();
+  await page.locator('[data-feature=summit]').waitFor();
   await button('How to play').click();
-  await page.getByRole('dialog', { name: 'Ironwake' }).waitFor();
+  await page.getByRole('dialog', { name: 'Summit Rally' }).waitFor();
+  await page.locator('.credits summary').click();
+  assert.match(await page.locator('.credits p').innerText(), /CC BY 4.0/);
   await page.keyboard.press('Escape');
   await button('Connection help').click();
   assert.match(await page.locator('dialog').innerText(), /mode=controller/);
@@ -45,6 +47,12 @@ try {
   assert.equal(await page.getByLabel('Sound effects').isChecked(), false);
   await button('Done').click();
   await button('Library').click();
+  await button('Racing').click();
+  assert.deepEqual(await cards.evaluateAll((nodes) => nodes.map((n) => n.dataset.game)), [
+    'apex',
+    'summit',
+    'coast',
+  ]);
   await button('Co-op').click();
   assert.equal(await cards.count(), 3);
   await button('Platformers').click();
@@ -53,7 +61,7 @@ try {
   await button('All games').click();
   await page.getByPlaceholder('Search games or genres').fill('no such game');
   await button('Show all games').click();
-  assert.equal(await cards.count(), 8);
+  assert.equal(await cards.count(), 10);
   await button('Leaderboard').click();
   await page.getByLabel('Leaderboard game').selectOption('owl');
   await button('Play Hocus Focus').waitFor();

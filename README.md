@@ -31,6 +31,8 @@ A solo PC gets a keyboard seat automatically. For a mixed party, select **Add ke
 
 | Game | Phone controls | Objective |
 | --- | --- | --- |
+| Apex GT | Left, right, Gas, Brake | Race two laps of a 1.20 km circuit. Brake before the bend and accelerate on exit. With AI enabled, up to four computer drivers fill out the grid. The first finish starts a 19-second countdown for the rest of the field. |
+| Summit Rally | Left, right, Gas, Brake | Follow the mountain pass through 12 gates on gravel. A missed gate costs two seconds and hitting the edge adds one. Each driver has a separate run and the lowest adjusted time wins. |
 | Slipstream | Left, right, Turbo, Brake | Accelerate automatically. Steer across blue strips and spend 48% charge per boost. Finish three laps first. A solo driver gets a chase camera with motion enabled. Groups share a circuit view. |
 | Ironwake | Stick, Strike, Guard | Approach a rival, then strike the nearest fighter. A guard timed just before impact parries. Five knockouts win. |
 | Templebound | Left, right, Jump | Double jump, recover seven keys across three ruins and bring a teammate or yourself to each chest. Each safe landing creates a checkpoint. |
@@ -39,6 +41,8 @@ A solo PC gets a keyboard seat automatically. For a mixed party, select **Add ke
 | Flux Grid | Stick, clockwise, counterclockwise | Connect the blue source to the amber outlet. Rotate straight and bent sections and follow the powered path through four boards. |
 | Tideguard | Stick, Sail, Set base | Select a target and dispatch half the ships in the home port. Switch to a friendly base to change the launch point. Score by port count, then fleet size. |
 | Hocus Focus | A, B, C, D or keys 1–4 | Follow the owl through seven shuffles. Lock a private guess when prompted. A correct answer earns one point. |
+
+**Driving controls** for Apex GT and Summit Rally use W or ↑ for Gas, S or ↓ for Brake and A/D or ←/→ for steering. Hold Gas while steering on the phone. Steering assistance follows the direction of the road. Speed, surface, gradient and braking affect how far the car slides. Every player has a chase view on the shared screen. One or two drivers also get a map. Turn off AI to practice solo in Apex GT.
 
 Racing, combat and strategy can fill out small parties with computer rivals. Turn off optional rivals in **Settings**. The console keeps the top ten human results per game in that browser's local storage. There are no global accounts or online rankings.
 
@@ -51,9 +55,9 @@ Racing, combat and strategy can fill out small parties with computer rivals. Tur
 
 ## Graphics
 
-The game scenes use Three.js with local glTF assets, skeletal animation where applicable, procedural 1024-pixel material maps, image-based lighting, environment reflections, directional shadow maps and instanced particles. The art direction is stylized. The original cover illustrations are separate from the live scenes.
+The game scenes use Three.js with local glTF assets, skeletal animation where applicable, procedural 1024-pixel material maps, image-based lighting, environment reflections, directional shadow maps and instanced particles. Apex GT and Summit Rally use HDR panoramas and photographed road materials. The two racing covers come from their 3D scenes. The other eight games have stylized scenes and illustrated covers.
 
-**Auto** adjusts render scale for frame time and reduces work on software renderers. **Performance** lowers the resolution budget and disables antialiasing and shadow maps. **High** uses 2048-pixel shadow maps and a larger hardware rendering budget. Camera motion can be disabled. A 60 Hz simulation is independent of displayed FPS, which depends on the device.
+**Auto** adjusts render scale for frame time and reduces work on software renderers. **Performance** lowers the resolution budget and disables antialiasing and shadow maps. **High** uses 2048-pixel shadow maps and a larger hardware rendering budget. For three or more simultaneous driving views, contact shadows replace the moving directional shadow maps and a lower detail car is used. Camera motion can be disabled. A 60 Hz simulation is independent of displayed FPS, which depends on the device.
 
 ## Verification
 
@@ -61,13 +65,14 @@ From the project root run `npm run lint`, `npm run build` and `npm run test:rule
 
 | Command | Coverage |
 | --- | --- |
-| `npm run test:rules` | Inputs and win conditions in all eight real simulation functions. The test substitutes mesh loading and observes the game state and HUD. |
+| `npm run test:rules` | Inputs and win conditions across all ten games. The racing tests drive both routes, check braking and compare controlled runs with throttle alone. The other tests substitute mesh loading and observe the game state and HUD. |
 | `npm run test:rooms` | Eight controllers, full room, leader changes, private prompts, input routing, rejoining and screen recovery. |
 | `npm run test:interface` | Responsive screen widths, navigation, search, pairing help, settings persistence, keyboard seats and fullscreen. |
 | `npm run test:phones` | Decodes the rendered QR, pairs a second phone by code, checks search, uses simultaneous touches, cancels input and checks both orientations. Skips screen draws during this network test. |
 | `npm test` | Launches each game in Chromium, renders two real WebGL samples per game, checks brightness and contrast, pauses and returns. |
 | `HIGH=1 CAPTURES=./captures npm run test:finish` | Renders the samples with shadows, accelerates intervening simulation time, and verifies results and return to lobby. |
 | `PARTY=1 npm test` | Launches the scenes with eight network seats. |
+| `PARTY=pair node tests/visual.mjs apex summit` | Tests split-screen views as one player brakes and the other accelerates. |
 
 The automated checks use software WebGL in headless Chromium. They cannot certify a hardware frame rate or replace playtesting with physical phones. To build a portable release, run `node scripts/portable.mjs path/to/node.exe path/to/NODE-LICENSE.txt path/to/empty-directory` after the production build. Supply a matching official Windows x64 Node distribution and license.
 

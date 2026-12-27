@@ -44,7 +44,7 @@ try {
   await b.take('pong');
   a.send({ type: 'start' });
   const load = await host.room((q) => q.phase === 'loading');
-  assert.equal(load.game, 'coast');
+  assert.equal(load.game, 'apex');
   assert.equal(load.roster.length, 8);
   host.send({ type: 'ready', round: load.round });
   await a.room((q) => q.phase === 'running');

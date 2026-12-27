@@ -8,12 +8,16 @@ import { coast } from './coast';
 import { iron, vault } from './adventure';
 import { rally } from './rally';
 import { grill, owl } from './party';
+import { motor } from './motor';
+import { loadRoad } from './motor/world';
 import { relay, tide } from './tactics';
 
 const heroes = 'Knight Barbarian Rogue_Hooded Mage';
 const forest =
   'tree_single_A tree_single_B trees_A_medium rock_single_A hills_A_trees mountain_A_grass_trees';
 const content: Record<Id, [Factory, string]> = {
+  apex: [motor, 'GT GTLow'],
+  summit: [motor, ''],
   coast: [
     coast,
     'race cloud_big ' + forest + ' building_home_A_red building_home_A_blue building_windmill_blue',
@@ -70,6 +74,7 @@ export default function Session({
       game: Stage | undefined;
     const keys = new Set<string>(),
       p = neutral();
+    const driving = g.id === 'apex' || g.id === 'summit';
     const grid = g.id === 'relay' || g.id === 'tide';
     const pending = new Set<string>();
     const desk = room.roster.find((s) => s.id === 'desk');
@@ -81,10 +86,15 @@ export default function Session({
             ['Digit3', 'KeyL'],
             ['Digit4', 'Semicolon'],
           ]
-        : [
-            ['Space', 'KeyJ'],
-            ['ShiftLeft', 'ShiftRight', 'KeyK'],
-          ];
+        : driving
+          ? [
+              ['ArrowUp', 'KeyW', 'Space'],
+              ['ArrowDown', 'KeyS', 'ShiftLeft', 'ShiftRight'],
+            ]
+          : [
+              ['Space', 'KeyJ'],
+              ['ShiftLeft', 'ShiftRight', 'KeyK'],
+            ];
     const key = (e: KeyboardEvent) => {
       if (closed || current.current.room.phase !== 'running') return;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
@@ -128,7 +138,24 @@ export default function Session({
         send({ type: 'pause' });
         fail('WebGL context lost');
       });
-      await s.load(assets.split(' '), setLoaded);
+      if (driving) {
+        let models = assets ? 0 : 1,
+          maps = 0;
+        const refresh = () => setLoaded(0.36 * models + 0.64 * maps);
+        const [textures] = await Promise.all([
+          loadRoad(s, g.id === 'summit', (n) => {
+            maps = n;
+            refresh();
+          }),
+          assets
+            ? s.load(assets.split(' '), (n) => {
+                models = n;
+                refresh();
+              })
+            : Promise.resolve(),
+        ]);
+        s.textures = textures;
+      } else await s.load(assets.split(' '), setLoaded);
       if (closed) return;
       const step = build(s);
       step(0, 0);
@@ -148,6 +175,7 @@ export default function Session({
         last = now;
         if (current.current.room.phase !== 'running' || !current.current.online) {
           clear();
+          game?.silence?.();
           frame = requestAnimationFrame(loop);
           return;
         }
@@ -301,11 +329,13 @@ export default function Session({
                 </span>
               )}
               {room.roster.some((seat) => seat.id === 'desk') &&
-                (g.pad === 'choices'
-                  ? g.buttons.map((b, i) => i + 1 + ' · ' + b).join('     ')
-                  : 'Arrows / WASD to move   •   Space to ' +
-                    g.buttons[0].toLowerCase() +
-                    (g.buttons[1] ? '   •   Shift to ' + g.buttons[1].toLowerCase() : ''))}
+                (g.id === 'apex' || g.id === 'summit'
+                  ? 'A / D to steer · W or ↑ for gas · S or ↓ to brake'
+                  : g.pad === 'choices'
+                    ? g.buttons.map((b, i) => i + 1 + ' · ' + b).join('     ')
+                    : 'Arrows / WASD to move   •   Space to ' +
+                      g.buttons[0].toLowerCase() +
+                      (g.buttons[1] ? '   •   Shift to ' + g.buttons[1].toLowerCase() : ''))}
             </p>
           </div>
         )

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import motorCredits from '../notices/motor.txt?raw';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowRight,
@@ -51,7 +52,19 @@ export const Brand = () => (
   </span>
 );
 export function Cover({ game: g }: { game: Game }) {
-  const n = games.indexOf(g);
+  if (g.id === 'apex' || g.id === 'summit')
+    return (
+      <div className="art" aria-hidden="true">
+        <div
+          style={{
+            backgroundImage: 'url(/art/' + g.id + '.jpg)',
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+          }}
+        />
+      </div>
+    );
+  const n = games.indexOf(g) - 2;
   return (
     <div className="art" aria-hidden="true">
       <div
@@ -125,7 +138,13 @@ export function matches(game: Game, query: string, category = 'All games') {
       category === game.genre ||
       category === game.mode ||
       (category === 'Platformers' && game.id === 'vault')) &&
-    [game.title, game.subtitle, game.genre, game.mode, game.id === 'vault' ? 'platformer' : '']
+    [
+      game.title,
+      game.subtitle,
+      game.genre,
+      game.mode,
+      game.id === 'vault' ? 'platformer' : game.genre === 'Racing' ? 'car racing cars' : '',
+    ]
       .join(' ')
       .toLowerCase()
       .includes(query.toLowerCase().trim())
@@ -201,7 +220,7 @@ function Hero({
             className="glass icon"
             key={d}
             aria-label={d < 0 ? 'Previous game' : 'Next game'}
-            onClick={() => choose(games[(ix + d + 8) % 8])}
+            onClick={() => choose(games[(ix + d + games.length) % games.length])}
           >
             {d < 0 ? <ChevronLeft /> : <ChevronRight />}
           </button>
@@ -405,7 +424,7 @@ function Console() {
     [modal, setModal] = useState(''),
     [category, filter] = useState('All games'),
     [query, search] = useState(''),
-    [board, setBoard] = useState<string>('coast');
+    [board, setBoard] = useState<string>('apex');
   const [audio, setAudio] = useState(localStorage.audio !== 'off');
   const [quality, setQuality] = useState(localStorage.quality || 'Auto');
   const [motion, setMotion] = useState(localStorage.motion !== 'off');
@@ -413,7 +432,7 @@ function Console() {
     JSON.parse(localStorage.matches || '{}'),
   );
   const box = useRef<HTMLInputElement>(null);
-  const g = gameFor(modal.startsWith('details-') ? modal.slice(8) : room?.game || 'coast');
+  const g = gameFor(modal.startsWith('details-') ? modal.slice(8) : room?.game || 'apex');
   const live = room && ['loading', 'running', 'paused'].includes(room.phase);
   const pick = (v: Game) => send({ type: 'select', id: v.id });
   const launch = (v: Game) => {
@@ -471,7 +490,7 @@ function Console() {
       }
       if (e.key === 'Home') go('Discover');
       if (tab === 'Discover' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))
-        pick(games[(games.indexOf(g) + (e.key === 'ArrowLeft' ? 7 : 1)) % 8]);
+        pick(games[(games.indexOf(g) + (e.key === 'ArrowLeft' ? games.length - 1 : 1)) % games.length]);
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -727,16 +746,24 @@ function Console() {
           <p>{g.goal}</p>
           <div className="how">
             <Keyboard />
-            {g.pad === 'choices'
-              ? '1, 2, 3, 4  ·  ' + g.buttons.join(' / ')
-              : 'Arrows or WASD  ·  Space to ' +
-                g.buttons[0].toLowerCase() +
-                (g.buttons[1] ? '  ·  Shift to ' + g.buttons[1].toLowerCase() : '')}
+            {g.id === 'apex' || g.id === 'summit'
+              ? 'A / D to steer · W or ↑ for gas · S or ↓ to brake'
+              : g.pad === 'choices'
+                ? '1, 2, 3, 4  ·  ' + g.buttons.join(' / ')
+                : 'Arrows or WASD  ·  Space to ' +
+                  g.buttons[0].toLowerCase() +
+                  (g.buttons[1] ? '  ·  Shift to ' + g.buttons[1].toLowerCase() : '')}
           </div>
           <Button onClick={() => launch(g)}>
             <Play fill="currentColor" />
             Play {g.title}
           </Button>
+          {(g.id === 'apex' || g.id === 'summit') && (
+            <details className="credits">
+              <summary>Vehicle and scenery credits</summary>
+              <p>{motorCredits}</p>
+            </details>
+          )}
         </Dialog>
       )}
       {modal === 'settings' && (
@@ -779,8 +806,8 @@ function Console() {
             />
           </label>
           <p>
-            Racing, fighting and strategy include at least one rival. Sports teams are balanced automatically.
-            Press P or Esc to pause a game.
+            Apex GT supports solo laps with AI turned off. Summit Rally is a time trial. Sports teams are
+            balanced automatically. Press P or Esc to pause a game.
           </p>
           <Button onClick={() => setModal('')}>Done</Button>
         </Dialog>
