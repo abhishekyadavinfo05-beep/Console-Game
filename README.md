@@ -1,114 +1,74 @@
-# PlayCast 3D
+# PlayCast
 
-PlayCast runs 33 party games in a desktop or TV browser. One browser hosts the simulation. Phones send controls and receive prompts, personal scores and vibration events. A keyboard and mouse can take the first seat, and the lobby can fill empty places with bots.
+Play together on a single PC or TV. One browser runs a 3D game while up to eight people use their phones as controllers. Each room has its own four-digit code. The first connected phone can choose a game, start a round, pause and start a rematch.
 
-## Play on a PC with phone controllers
+## Play on Windows x64
 
-1. Connect the PC and phones to the same trusted Wi-Fi network.
-2. On Windows x64, extract the entire portable ZIP and double-click **Start PlayCast.cmd**. Allow access on private networks if prompted. Keep the command window open while playing. The PC opens [the console](http://localhost:3000/?mode=screen) in your browser.
-3. Scan the PC's QR code using the camera on each phone. The controller opens in the phone browser. The first phone is the party leader. Tap the pencil to choose a name, then choose a game and press **Start**. Up to eight phones can join a room. Individual games may limit the number of active competitors.
-4. Hold the joystick and press an action with another finger. On racing layouts use the steering buttons. GT Horizon and Turbo Racer have an auto gas switch. Individual games also have special layouts for aiming, drawing back a sling, placing pins, playing cards and selecting answers.
-5. To switch games from the leader's phone, tap the pause icon and **Change Game (Lobby)**. Closing the PC server ends its rooms.
+1. Extract the entire portable ZIP. Keep the PC and phones on the same trusted Wi-Fi network.
+2. Double-click **Start PlayCast.cmd**. Allow local connections on private networks if Windows prompts you. Keep the terminal open.
+3. If the console does not open automatically, visit [the PC screen](http://localhost:3000/?mode=screen) in an up-to-date Chrome or Edge with hardware acceleration enabled.
+4. Scan the QR code with each phone's camera. To enter a code manually, open **Connection help** on the console. Type the displayed controller address into the phone browser, then enter the room code.
+5. Select a game on the PC or the first phone. Choose **How to play** on the PC for objectives and controls. The PC runs the match, so keep its tab visible.
 
-The QR uses the PC's private network address when you visit localhost. If several network adapters are available, choose your Wi-Fi address in **PC network**. You can also type the displayed link into a phone. Guest networks that isolate devices may block pairing. The private Cloud preview requires owner access on each device. The Windows package runs its own local room service. Use it on a trusted network and keep port 3000 private.
+If a phone cannot connect, check the **PC network** selector under **Connection help** when multiple adapters are available. Choose the PC's Wi-Fi address. A phone cannot reach the PC using `localhost`. Guest Wi-Fi, device isolation, VPNs and a local firewall can prevent a connection. Use a trusted local network and keep the room server off the public internet.
 
-## Run from source
+In an authenticated cloud preview each device needs access through the same account. Use the Windows package or run the server on your PC to play with guests.
 
-Use Node 22.12 or newer and Bun for the checked-in dependency lockfile. From a POSIX shell, run
+## Play from source
+
+Use Node.js 24 and a WebGL 2 browser. The repository includes a Bun lockfile. Install with `bun install --frozen-lockfile` or use `npm install` with Node. The project bundles its own fonts, effects and models.
 
 ```sh
-bun install --frozen-lockfile
 npm run build
 npm start
 ```
 
-Open [the console](http://localhost:3000/?mode=screen) on the host computer. Use `?mode=controller` for a phone without a QR link.
+To run from Windows PowerShell after installation and build, set `$env:NODE_ENV = "production"` and run `npx tsx server.ts`. For development use `npm run dev`. Express serves the PC, phone interface and WebSocket endpoint together on port 3000 by default. The `PORT` environment variable overrides the port. A static file server alone cannot host a room.
 
-1. Select a game in the console. Pair each phone by scanning the QR code or opening **New Tab Pad**. The built-in phone pad also works alongside the console.
-2. Choose bot fill in the lobby. Select **Start Match** or use the leader's start button. Each game shows its controls and sends the corresponding layout to the phones.
-3. Use **Lobby** to change games. The lineup stays fixed during play so reconnects do not reset the clock. When a keyboard starts alone, the first controller to join can take over that seat. Join additional players in the lobby before the next game.
+## Controllers and game rules
 
-For live development, run `npm run dev`. Both commands run the Express server with the room service and WebSocket endpoint at `/ws`. The port defaults to 3000 and respects `PORT`. Rooms live in memory and end when the server restarts.
+A solo PC gets a keyboard seat automatically. For a mixed party, select **Add keyboard player** before launch. The keyboard counts toward the eight seats. Use WASD or the arrow keys to move and **P** or **Esc** to pause. The first action below maps to Space and the second to Shift, except for numbered buttons. The phone settings menu allows a name change and vibration control. Haptics, full screen and screen wake locks depend on browser support.
 
-### Build a portable release
+| Game | Phone controls | Objective |
+| --- | --- | --- |
+| Slipstream | Left, right, Turbo, Brake | Accelerate automatically. Steer across blue strips and spend 48% charge per boost. Finish three laps first. A solo driver gets a chase camera with motion enabled. Groups share a circuit view. |
+| Ironwake | Stick, Strike, Guard | Approach a rival, then strike the nearest fighter. A guard timed just before impact parries. Five knockouts win. |
+| Templebound | Left, right, Jump | Double jump, recover seven keys across three ruins and bring a teammate or yourself to each chest. Each safe landing creates a checkpoint. |
+| Stack House | Patty, Cheese, Lettuce, Tomato or keys 1–4 | Build your order in sequence. Add a patty on green. Complete six orders per seat as a team within 90 seconds. |
+| Rally Bots | Left, right, Swing, Smash | Line up with the yellow target, aim across court and time a return. First side to seven points wins. An odd number of humans gets a computer teammate or opponent. |
+| Flux Grid | Stick, clockwise, counterclockwise | Connect the blue source to the amber outlet. Rotate straight and bent sections and follow the powered path through four boards. |
+| Tideguard | Stick, Sail, Set base | Select a target and dispatch half the ships in the home port. Switch to a friendly base to change the launch point. Score by port count, then fleet size. |
+| Hocus Focus | A, B, C, D or keys 1–4 | Follow the owl through seven shuffles. Lock a private guess when prompted. A correct answer earns one point. |
 
-Use the Windows x64 `node.exe` and its license from the same official [Node.js release](https://nodejs.org/dist/v24.22.3/). After the production build, point the packaging tool at the two files and an empty output folder.
+Racing, combat and strategy can fill out small parties with computer rivals. Turn off optional rivals in **Settings**. The console keeps the top ten human results per game in that browser's local storage. There are no global accounts or online rankings.
 
-```sh
-node scripts/portable.mjs /path/to/node.exe /path/to/LICENSE ../PlayCast
-```
+## What happens if someone drops out?
 
-Zip the entire output directory for distribution. It includes the compiled server, built client, assets, runtime, launcher and third-party notices. On Windows, launching the extracted package requires no package manager.
+- A round locks in the current roster. Late arrivals can play in the next round.
+- A lost controller clears input and pauses active play. Reconnect using the same tab to reclaim the seat. The party leader can resume, or the PC can restart with the connected players.
+- If the leader leaves, the next connected phone becomes leader. A momentary loss of the PC connection preserves the match in the open page. Reloading that page discards the simulation. Rooms are held in server memory.
+- The phone sends directional state and button presses. The PC simulates the match at a fixed 60 Hz and publishes scores. The room server forwards each personal prompt only to its owner.
 
-## Games
+## Graphics
 
-| Game | Play and presentation |
-| --- | --- |
-| Crown Cove | Pick up the crown, score twice a second and dash into its carrier to steal it. |
-| Snowball Valley | Aim by running toward a rival. Throw snowballs or hide behind ice forts. |
-| Orchard Rush | Follow the landing rings. Time a sprint for golden fruit and avoid falling stones. |
-| Lava Loop | Leap over the rotating beam and collect crystals between passes. |
-| Paint Stampede | Claim tiles by stepping on them. Repaint opponents' territory with a splash. |
-| Star Courier | Carry up to three stars, then return to the matching dock for a delivery bonus. |
-| Midnight Lanes | Line up shots in your own lane. Clear a rack in one or two rolls for bonus points. |
-| Wildwood Archery | Aim ahead of the moving targets to account for arrow flight time. |
-| GT Horizon | Dodge highway traffic and time nitro bursts on a sunset boulevard. Sculpted bodywork, moving wheels and exhaust effects follow the chase camera. |
-| Kart Blitz | Race three laps, collect mystery cubes and use boosts on a coastal track with painted curbs and hot-air balloons. |
-| Sky Bridge | Steer and jump past swinging padded hammers on a floating course. Win stages to earn stars. |
-| Goal Rush | Dribble and shoot on a striped pitch with goal nets, spectators and corner lights. Defenders cover the route to goal. |
-| Castle Siege | Drag back and release to launch a boulder. Follow the projected arc on the console and knock down destructible towers. |
-| Tower Brawl | Double jump and strike with an armored fighter on the battlements. Protect your three stocks. |
-| Burnin’ Combat | Drift, fire rockets and use the minigun in a canyon race. |
-| Frost Shred | Steer past rocks, jump ramps and perform tricks on an alpine slope. |
-| Babel Tower | Drop floors from a swinging crane over the city. Center each landing for a bonus. |
-| Monster Factory | Collect glowing orbs and feed them into the refinery hoppers. |
-| Volcano Golf | Aim and shoot across three lava fairways. Hold Space to set power and release to putt. |
-| Smash Volley | Move under the ball and jump to spike. The first team to seven points wins. |
-| Kitchen Rush | Pick ingredients, cook and serve orders from the tiled kitchen. |
-| Astro Bumper | Dash into opposing hovercraft and push them off the shrinking platform. |
-| Sky Strike | Fire bouncing shells between bunkers and break crates for supplies. |
-| Meteor Dodge | Watch impact rings, jump and dodge incoming rocks on the industrial deck. |
-| Laser Maze | Follow warning beams and dash through the vault to collect gems. |
-| Puck Clash | Control a striker and redirect the puck through glowing gates. |
-| Turbo Racer | Steer through a miniature forest circuit and use boost pads. |
-| Snake Clash | Turn on the grid, collect orbs and avoid rival trails. |
-| Beat Drop | Match the four lanes on the illuminated timing board with keys 1–4 or a phone. |
-| Couch Quiz | Choose a raised answer tile or use private phone controls. |
-| Bluff & Laugh | Submit a card and vote. Paired players keep their hands on their phones. A solo keyboard player sees a hand on the console. |
-| Neon Reflex | Respond to the target on a four-button reaction board. Watch for decoys. |
-| PinWorld | Place a pin on the shared map. See guesses and the destination on a relief map at reveal. |
+The game scenes use Three.js with local glTF assets, skeletal animation where applicable, procedural 1024-pixel material maps, image-based lighting, environment reflections, directional shadow maps and instanced particles. The art direction is stylized. The original cover illustrations are separate from the live scenes.
 
-## Rendering
-
-The eight new festival games use a shared perspective camera and a fixed 60 Hz simulation in `src/games/festival/`. Move or aim with the phone stick or keyboard arrows/WASD. Tap the labelled action or press Space. The explorer rig in `src/shared/mascot.ts` also animates Sky Bridge, Goal Rush and Smash Volley.
-
-The camera follows the first player in chase games. Arena games use 3D geometry and orthographic projection to keep the original gameplay plane, collision coordinates and screen input aligned. Party games retain text and menus in the interface with interactive 3D props. The controller entry point loads separately from the TV renderer.
-
-- `src/shared/threeEngine.ts` sets up the perspective scenes, procedural PBR maps, environment reflections, lighting and post-processing. `src/shared/course.ts` batches repeating scenery and reuses particle buffers.
-- `src/shared/arena/` contains the arena renderer, scenery, character rigs and party boards. `src/games/` owns rules, scoring and the per-game connection to the renderer.
-- Hardware rendering uses dynamic shadows and filtered environment reflections. Resolution scales with frame times and has a pixel budget. Software rendering reduces resolution and disables expensive passes. WebGL 2 is recommended. The 17 upgraded canvas and interface games retain their previous rendering paths if WebGL 2 is unavailable. The eight perspective games require WebGL 2.
-- The target is 60 FPS on capable hardware. Measure on target devices with a full player roster, especially at high TV resolutions. Software-rendered browser checks do not measure target GPU performance.
+**Auto** adjusts render scale for frame time and reduces work on software renderers. **Performance** lowers the resolution budget and disables antialiasing and shadow maps. **High** uses 2048-pixel shadow maps and a larger hardware rendering budget. Camera motion can be disabled. A 60 Hz simulation is independent of displayed FPS, which depends on the device.
 
 ## Verification
 
-Build and start the server first. Install a Playwright browser with `npx playwright install chromium` if Chromium is unavailable. Set `CHROMIUM` to use another executable or `ARCADE_URL` to test a different server. On CPU-only runners, use `SOFTWARE_GL=1 npm test`.
+From the project root run `npm run lint`, `npm run build` and `npm run test:rules`. Start the production server in a separate terminal before the remaining tests. Set `ARCADE_URL` to target a different origin. For the browser tests install Chromium with `npx playwright install chromium` or set `CHROMIUM` to an installed executable.
 
-```sh
-npm run lint
-npm test
-npm run test:pairing
-npm run test:phone
-npm run test:festival
-npm run test:rooms
-npm run test:finish
-```
+| Command | Coverage |
+| --- | --- |
+| `npm run test:rules` | Inputs and win conditions in all eight real simulation functions. The test substitutes mesh loading and observes the game state and HUD. |
+| `npm run test:rooms` | Eight controllers, full room, leader changes, private prompts, input routing, rejoining and screen recovery. |
+| `npm run test:interface` | Responsive screen widths, navigation, search, pairing help, settings persistence, keyboard seats and fullscreen. |
+| `npm run test:phones` | Decodes the rendered QR, pairs a second phone by code, checks search, uses simultaneous touches, cancels input and checks both orientations. Skips screen draws during this network test. |
+| `npm test` | Launches each game in Chromium, renders two real WebGL samples per game, checks brightness and contrast, pauses and returns. |
+| `HIGH=1 CAPTURES=./captures npm run test:finish` | Renders the samples with shadows, accelerates intervening simulation time, and verifies results and return to lobby. |
+| `PARTY=1 npm test` | Launches the scenes with eight network seats. |
 
-The phone test follows the advertised room link from a touch browser. It checks portrait and landscape controls, two-finger actions, cancellation, steering while boosting, a socket reconnect and a page reload without resetting the match. The festival checks run the scoring and physics rules directly. The room test sends independent commands from eight WebSockets and verifies that the remote changes hands correctly even when someone reconnects.
+The automated checks use software WebGL in headless Chromium. They cannot certify a hardware frame rate or replace playtesting with physical phones. To build a portable release, run `node scripts/portable.mjs path/to/node.exe path/to/NODE-LICENSE.txt path/to/empty-directory` after the production build. Supply a matching official Windows x64 Node distribution and license.
 
-The live test opens the lobby, joins two independent touch clients, checks phase changes, WebGL frames, keyboard input and teardown in every game, and checks distinct kick events in Goal Rush. The pairing test decodes the rendered QR and plays a turn with the built-in pad after kickoff. The completion test advances the browser clock at 30 simulation steps per second with scripted inputs and bot fill. It skips GPU drawing and checks that each game reaches results with a human seat and finite scores. Run a subset with `npm test -- goal-rush kart-blitz` or `npm run test:finish -- castle-siege`.
-
-## Assets
-
-The new models, course layouts, surface maps and effects are procedural Three.js and Canvas work. The eight new WebP covers under `public/festival/` were rendered from the playable scenes. Existing console covers remain in the project. The five new sound effects in `public/fx/` were generated with OpenAI Sound, then trimmed, faded and encoded as MP3. No third-party soundtrack is bundled with this upgrade.
-
-Map outlines in `src/shared/land.json` come from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) public-domain land data at 1:110 million, distributed by [world-atlas 2.0.2](https://github.com/topojson/world-atlas) and converted to equirectangular screen coordinates. See the [distribution notice](notices/world-atlas.txt).
+See [reference study and assets](docs/REFERENCES.md) for game design decisions, model provenance and licenses. The preceding 33-game source is preserved at [aab6556](https://github.com/abhishekyadavinfo05-beep/Console-Game/tree/aab655652ebb260c888c95ecbe4fc64258bc4394).

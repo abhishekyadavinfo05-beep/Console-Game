@@ -1,77 +1,80 @@
-// Exercise the eight-controller limit and transfer the remote through a
-// disconnect, an empty lobby and a returning controller.
+import WebSocket from 'ws';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import WebSocket from 'ws';
-const server = new URL('/ws', process.env.ARCADE_URL || 'http://localhost:3000');
-server.protocol = server.protocol === 'https:' ? 'wss:' : 'ws:';
-const clients = [];
-async function connect() {
-  const socket = new WebSocket(server);
-  clients.push(socket);
-  await once(socket, 'open');
-  return socket;
-}
-function next(socket, match) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      socket.off('message', read);
-      reject(new Error('No matching room update'));
-    }, 8000);
-    function read(data) {
-      const m = JSON.parse(data.toString());
-      if (!match(m)) return;
-      clearTimeout(timer);
-      socket.off('message', read);
-      resolve(m);
+import { randomUUID } from 'node:crypto';
+const endpoint = (process.env.ARCADE_URL || 'http://localhost:3000').replace(/^http/, 'ws') + '/ws';
+const sockets = [];
+async function connect(msg) {
+  const ws = new WebSocket(endpoint),
+    events = [];
+  sockets.push(ws);
+  ws.on('message', (data) => events.push(JSON.parse(data.toString())));
+  const send = (payload) => ws.send(JSON.stringify(payload));
+  const take = async (type, ok = () => true) => {
+    for (let attempt = 0; attempt < 160; attempt++) {
+      const idx = events.findIndex((m) => m.type === type && ok(m));
+      if (idx !== -1) return events.splice(idx, 1)[0];
+      await new Promise((r) => setTimeout(r, 15));
     }
-    socket.on('message', read);
-  });
-}
-function send(socket, message) {
-  socket.send(JSON.stringify(message));
+    throw new Error('Missing ' + type + ' ' + JSON.stringify(events.at(-1)));
+  };
+  await once(ws, 'open');
+  send(msg);
+  return { ws, send, take, events, room: async (check) => (await take('room', (m) => check(m.room))).room };
 }
 try {
-  const host = await connect();
-  const creating = next(host, (m) => m.type === 'host:created');
-  send(host, { type: 'host:create' });
-  const { roomCode } = (await creating).room;
-  const join = async (name, playerId) => {
-    const pad = await connect();
-    const waiting = next(pad, (m) => ['controller:joined', 'controller:error'].includes(m.type));
-    send(pad, { type: 'controller:join', name, playerId, roomCode });
-    return { pad, ...(await waiting) };
-  };
-  const state = (n) =>
-    next(host, (m) => m.type === 'room:state' && m.room.players.filter((p) => p.connected).length === n).then(
-      (m) => m.room,
-    );
-  const first = await join('A');
-  assert.ok(first.player.isLeader);
-  const empty = state(0);
-  first.pad.close();
-  await empty;
-  const second = await join('B');
-  const returning = await join('A', first.player.id);
-  assert.equal(returning.player.isLeader, false);
-  const roster = [second, returning];
-  for (let i = 3; i <= 8; i++) roster.push(await join('Player ' + i));
-  assert.equal(new Set(roster.map((p) => p.player.color)).size, 8);
-  const extra = await join('Extra');
-  assert.equal(extra.type, 'controller:error');
-  for (const { pad, player } of roster) {
-    const wait = next(host, (m) => m.type === 'host:player_input' && m.playerId === player.id);
-    send(pad, { type: 'controller:input', input: { kind: 'button', button: 'BOOST', pressed: true } });
-    assert.equal((await wait).input.button, 'BOOST');
+  const token = randomUUID();
+  const host = await connect({ type: 'host', token, fresh: true });
+  const { code } = await host.take('hello');
+  const clients = [],
+    names = [];
+  for (let index = 0; index < 8; index++) {
+    const m = { type: 'join', token: randomUUID(), code, name: 'Pad ' + index };
+    const pad = await connect(m);
+    names.push(m);
+    clients.push({ ...pad, id: (await pad.take('hello')).id });
   }
-  const seven = state(7);
-  send(second.pad, { type: 'controller:leave' });
-  const active = (await seven).players.filter((p) => p.isLeader);
-  assert.deepEqual(
-    active.map((p) => p.id),
-    [first.player.id],
-  );
-  console.log('PASS eight seats, independent inputs, room limit, reconnect and leader handover');
+  const r = await host.room((q) => q.guests.length === 8);
+  assert.equal(new Set(r.guests.map((g) => g.color)).size, 8);
+  const extra = await connect({ type: 'join', code, token: randomUUID() });
+  assert.match((await extra.take('error')).message, /eight/);
+  const [a, b] = clients;
+  b.send({ type: 'select', id: 'iron' });
+  b.send({ type: 'ping' });
+  await b.take('pong');
+  a.send({ type: 'start' });
+  const load = await host.room((q) => q.phase === 'loading');
+  assert.equal(load.game, 'coast');
+  assert.equal(load.roster.length, 8);
+  host.send({ type: 'ready', round: load.round });
+  await a.room((q) => q.phase === 'running');
+  b.send({ type: 'pad', x: -1, y: 0.52, keys: [false, true] });
+  const input = await host.take('input');
+  assert.equal(input.id, b.id);
+  assert.deepEqual(input.keys, [false, true, false, false]);
+  host.send({ type: 'hud', data: { personal: ['A', 'D'], headline: 'Guess', stats: [], hint: '' } });
+  const hints = (await a.take('hud')).data.personal;
+  assert.equal(hints[0], 'A');
+  assert.ok(!hints.includes('D'));
+  const hints2 = (await b.take('hud')).data.personal;
+  assert.equal(hints2[1], 'D');
+  assert.ok(!hints2.includes('A'));
+  a.ws.close();
+  const paused = await host.room((q) => q.phase === 'paused');
+  assert.equal(paused.leader, b.id);
+  const back = await connect(names[0]);
+  assert.equal((await back.take('hello')).id, a.id);
+  await back.room((q) => q.phase === 'paused' && q.guests.every((p) => p.online));
+  b.send({ type: 'resume' });
+  await back.room((q) => q.phase === 'running');
+  host.ws.close();
+  await back.room((q) => !q.online && q.phase === 'paused');
+  const recovered = await connect({ type: 'host', code, token, fresh: false });
+  assert.equal((await recovered.take('hello')).code, code);
+  await recovered.room((q) => q.online && q.phase === 'paused');
+  b.send({ type: 'lobby' });
+  await recovered.room((q) => q.phase === 'lobby' && !q.roster.length);
+  console.log('PASS 8 seats, full room, leader, roster, input, private prompts, phone and console reconnect');
 } finally {
-  for (const c of clients) c.close();
+  for (const ws of sockets) ws.close();
 }

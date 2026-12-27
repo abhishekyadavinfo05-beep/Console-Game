@@ -39,17 +39,7 @@ copyFileSync(exe, join(dir, 'node.exe'));
 copyFileSync(license, join(dir, 'NODE-LICENSE.txt'));
 cpSync(join(root, 'dist'), join(dir, 'dist'), { recursive: true });
 cpSync(join(root, 'notices'), join(dir, 'notices'), { recursive: true });
-const deps = new Set([
-  'react',
-  'react-dom',
-  'scheduler',
-  'lucide-react',
-  'qrcode.react',
-  'three',
-  'peerjs',
-  'matter-js',
-  'tailwindcss',
-]);
+const deps = new Set(['react', 'react-dom', 'scheduler', 'lucide-react', 'qrcode.react', 'three']);
 for (const input of Object.keys(bundle.metafile.inputs)) {
   const dep = input.match(/^(.+?\/)?node_modules\/((@[^/]+\/)?[^/]+)/);
   if (dep) deps.add(dep[0].replace(/^node_modules\//, ''));
@@ -90,7 +80,7 @@ save('Read me.txt', [
   '5. Scan the QR with a phone camera. The first phone can select and start a game. Repeat with friends.',
   '6. Keep the command window open while playing. Close it when finished.',
   '',
-  'If a phone cannot join, use the network selector under the QR to choose your Wi-Fi address.',
+  'If a phone cannot join, use Connection help to choose your Wi-Fi address.',
   'Guest Wi-Fi may block devices from seeing each other. The printed phone address also accepts the room code.',
   'Do not expose this local room server to the public internet.',
 ]);
