@@ -1,0 +1,37 @@
+PlayCast racing assets
+
+Car Concept
+© 2024 Darmstadt Graphics Group GmbH. Model and textures by Eric Chadwick.
+The original model was based on a public domain vehicle by Unity Fan.
+Source and notices
+https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+https://creativecommons.org/licenses/by/4.0/legalcode
+
+PlayCast uses a modified exterior in GT.glb and GTLow.glb and a render in art/apex.jpg.
+The meshes were simplified and regrouped, the wheels realigned and the original
+textures, logos, plate, interior and engine omitted. The game adds materials,
+lights, wing, plate, exhaust and diffuser. No endorsement is implied.
+
+Poly Haven environment maps and surface textures
+CC0 1.0 Universal
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Alps Field by Andreas Mischok
+https://polyhaven.com/a/alps_field
+Evening Road 01 (Pure Sky) by Sergej Majboroda and Jarod Guest
+https://polyhaven.com/a/evening_road_01_puresky
+Asphalt Track by Dimitrios Savva
+https://polyhaven.com/a/asphalt_track
+Gravel Road by Amal Kumar
+https://polyhaven.com/a/gravel_road
+Grass Path 2 by Rob Tuytel
+https://polyhaven.com/a/grass_path_2
+Quarry Wall 02 by Dimitrios Savva
+https://polyhaven.com/a/quarry_wall_02
+
+The Summit Rally car and both race routes are built in code. Both racing covers
+are rendered from their game scenes. Engine and tyre effects are synthesized at
+runtime using Web Audio.
